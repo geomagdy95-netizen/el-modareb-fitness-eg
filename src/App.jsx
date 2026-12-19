@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Dumbbell,
   LineChart,
+  ListChecks,
   Moon,
   SlidersHorizontal,
   Sun,
@@ -29,6 +30,7 @@ import { getPlanById, PlanProvider } from './data/plansRegistry';
 import { getRecipeStockUsage } from './data/pantryCatalog';
 import AuthGate from './components/AuthGate';
 import TodayTab from './components/TodayTab';
+import TodosTab, { countPendingTodosForDate } from './components/TodosTab';
 import WorkoutsTab from './components/WorkoutsTab';
 import NutritionTab from './components/NutritionTab';
 import ProgressTab from './components/ProgressTab';
@@ -39,6 +41,7 @@ import MorningCheckinFlow from './components/MorningCheckinFlow';
 
 const NAV_ITEMS = [
   { id: 'today', label: 'اليوم', icon: CalendarCheck },
+  { id: 'todos', label: 'المهام', icon: ListChecks },
   { id: 'workouts', label: 'التمرين', icon: Dumbbell },
   { id: 'nutrition', label: 'الأكل', icon: Utensils },
   { id: 'progress', label: 'التقدّم', icon: LineChart },
@@ -519,11 +522,12 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           </div>
         </header>
 
-        {/* Clean Centered Desktop 4-Tab Pill */}
+        {/* Clean Centered Desktop 5-Tab Pill */}
         <nav className="q-desktop-nav" aria-label="التنقل الرئيسي">
           <div className="q-nav-track">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
+              const badgeCount = item.id === 'todos' ? countPendingTodosForDate(state.todos) : 0;
               return (
                 <button
                   key={item.id}
@@ -533,6 +537,9 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                 >
                   <Icon size={16} />
                   <span>{item.label}</span>
+                  {badgeCount > 0 && (
+                    <span className="q-nav-badge num">{badgeCount > 9 ? '9+' : badgeCount}</span>
+                  )}
                 </button>
               );
             })}
@@ -612,6 +619,19 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
             />
           )}
 
+          {activeTab === 'todos' && (
+            <TodosTab
+              state={state}
+              onChangeTodos={(nextTodos) =>
+                setState((prev) => ({
+                  ...prev,
+                  todos: nextTodos,
+                }))
+              }
+              onShowToast={showToast}
+            />
+          )}
+
           {activeTab === 'workouts' && (
             <WorkoutsTab
               state={effectiveState}
@@ -667,11 +687,12 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           )}
         </main>
 
-        {/* Clean 4-Tab Mobile Bottom Nav */}
+        {/* Clean 5-Tab Mobile Bottom Nav */}
         <nav className="q-mobile-nav" aria-label="التنقل السريع">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const badgeCount = item.id === 'todos' ? countPendingTodosForDate(state.todos) : 0;
             return (
               <button
                 key={item.id}
@@ -683,6 +704,9 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                 }}
               >
                 <Icon size={20} />
+                {badgeCount > 0 && (
+                  <span className="q-mob-tab-badge num">{badgeCount > 9 ? '9+' : badgeCount}</span>
+                )}
                 <span>{item.label}</span>
               </button>
             );

@@ -46,6 +46,8 @@ export function createDefaultState(planProfile = null) {
     pantry: {},
     // Map of pantryItemId -> quantity selected to buy in shopping list
     shoppingList: {},
+    // Independent personal daily to-do list items
+    todos: [],
     bodyEntries: [
       {
         id: 'baseline',
@@ -73,6 +75,7 @@ export function normalizeState(parsed, planProfile = null) {
     pantry: parsed.pantry && typeof parsed.pantry === 'object' ? parsed.pantry : {},
     shoppingList:
       parsed.shoppingList && typeof parsed.shoppingList === 'object' ? parsed.shoppingList : {},
+    todos: Array.isArray(parsed.todos) ? parsed.todos : [],
     bodyEntries:
       Array.isArray(parsed.bodyEntries) && parsed.bodyEntries.length > 0
         ? parsed.bodyEntries
