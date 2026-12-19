@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { MILESTONES, USER_PROFILE, WORKOUT_DAYS } from '../data/planData';
+import { usePlan } from '../data/plansRegistry';
 import {
   getExerciseLastSession,
   getLatestWeightStats,
   getTodayKey,
 } from '../utils/storage';
 
-function MinimalWeightChart({ entries }) {
+function MinimalWeightChart({ entries, profile }) {
   const width = 600;
   const height = 190;
   const padL = 38;
@@ -16,8 +16,8 @@ function MinimalWeightChart({ entries }) {
   const padB = 30;
 
   const weights = entries.map((e) => e.weightKg);
-  const minW = Math.min(92, ...weights) - 2;
-  const maxW = Math.max(114, ...weights) + 2;
+  const minW = Math.min(profile.targetWeightMin - 2, ...weights) - 2;
+  const maxW = Math.max(profile.startWeightKg + 2, ...weights) + 2;
 
   const mapX = (i) => {
     if (entries.length <= 1) return padL + (width - padL - padR) / 2;
@@ -29,8 +29,17 @@ function MinimalWeightChart({ entries }) {
     .map((e, i) => `${i === 0 ? 'M' : 'L'} ${mapX(i).toFixed(1)} ${mapY(e.weightKg).toFixed(1)}`)
     .join(' ');
 
-  const targetTopY = mapY(USER_PROFILE.targetWeightMax);
-  const targetBottomY = mapY(USER_PROFILE.targetWeightMin);
+  const targetTopY = mapY(profile.targetWeightMax);
+  const targetBottomY = mapY(profile.targetWeightMin);
+
+  const span = profile.startWeightKg - profile.targetWeightMin;
+  const step = Math.max(4, Math.round(span / 3));
+  const ticks = [
+    profile.startWeightKg,
+    profile.startWeightKg - step,
+    profile.startWeightKg - step * 2,
+    profile.targetWeightMin,
+  ];
 
   return (
     <svg
@@ -56,10 +65,10 @@ function MinimalWeightChart({ entries }) {
         fill="var(--emerald)"
         fontWeight="600"
       >
-        هدف ٦ شهور (٩٤–١٠٠ كجم)
+        هدف ٦ شهور ({profile.targetWeightMin}–{profile.targetWeightMax} كجم)
       </text>
 
-      {[112, 106, 100, 94].map((val) => {
+      {ticks.map((val) => {
         const y = mapY(val);
         return (
           <g key={val}>
@@ -103,7 +112,8 @@ export default function ProgressTab({
   onOpenSettings,
   onShowToast,
 }) {
-  const weightStats = getLatestWeightStats(state.bodyEntries);
+  const { MILESTONES, USER_PROFILE, WORKOUT_DAYS } = usePlan();
+  const weightStats = getLatestWeightStats(state.bodyEntries, USER_PROFILE.startWeightKg);
   const [subTab, setSubTab] = useState('milestones');
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -176,7 +186,7 @@ export default function ProgressTab({
           </button>
         </div>
 
-        <MinimalWeightChart entries={weightStats.entries} />
+        <MinimalWeightChart entries={weightStats.entries} profile={USER_PROFILE} />
       </section>
 
       {/* Clean 2-Segment Switcher */}

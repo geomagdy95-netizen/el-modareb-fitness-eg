@@ -2,20 +2,26 @@ import React, { useRef, useState } from 'react';
 import {
   Clock,
   Download,
+  LogOut,
   Moon,
   ShieldAlert,
   Sun,
   Upload,
   X,
 } from 'lucide-react';
-import { EMERGENCY_BACK_ROUTINE, USER_PROFILE } from '../data/planData';
+import { usePlan } from '../data/plansRegistry';
 import { exportStateAsJson, getTrafficLight } from '../utils/storage';
 import ExerciseIllustration from './ExerciseIllustration';
+import AdminUsersPanel from './AdminUsersPanel';
 
 export default function CoachSheet({
   open,
   initialSection = 'back',
   state,
+  currentUser,
+  previewPlanId,
+  onChangePreviewPlan,
+  onLogout,
   onClose,
   onToggleTheme,
   onToggleRamadan,
@@ -26,6 +32,7 @@ export default function CoachSheet({
   onStartBackFlow,
   onShowToast,
 }) {
+  const { EMERGENCY_BACK_ROUTINE, USER_PROFILE } = usePlan();
   const [section, setSection] = useState(initialSection);
   const [testPain, setTestPain] = useState(2);
   const [dbMin, setDbMin] = useState(String(state.equipment.dbMinKg));
@@ -115,22 +122,31 @@ export default function CoachSheet({
             className={`q-seg-btn ${section === 'back' ? 'active' : ''}`}
             onClick={() => setSection('back')}
           >
-            فكّ الضهر (٥ د)
+            فكّ الضهر
           </button>
           <button
             type="button"
             className={`q-seg-btn ${section === 'pain' ? 'active' : ''}`}
             onClick={() => setSection('pain')}
           >
-            مقياس الألم
+            الألم
           </button>
           <button
             type="button"
             className={`q-seg-btn ${section === 'settings' ? 'active' : ''}`}
             onClick={() => setSection('settings')}
           >
-            الإعدادات والمعدات
+            الإعدادات
           </button>
+          {currentUser?.role === 'admin' && (
+            <button
+              type="button"
+              className={`q-seg-btn ${section === 'users' ? 'active' : ''}`}
+              onClick={() => setSection('users')}
+            >
+              الحسابات
+            </button>
+          )}
         </div>
 
         {/* Section 1: 5-Min Back Release */}
@@ -275,7 +291,7 @@ export default function CoachSheet({
             {/* Equipment Setup */}
             <form onSubmit={handleSaveEquipment} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>أوزان معداتك في البيت</div>
-              <div className="q-grid-3">
+              <div className={USER_PROFILE.hasKettlebell ? 'q-grid-3' : 'q-grid-2'}>
                 <div>
                   <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>أخف دامبل</label>
                   <input type="number" min="1" max="50" className="q-input" value={dbMin} onChange={(e) => setDbMin(e.target.value)} />
@@ -284,25 +300,58 @@ export default function CoachSheet({
                   <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>أثقل دامبل</label>
                   <input type="number" min="2" max="60" className="q-input" value={dbMax} onChange={(e) => setDbMax(e.target.value)} />
                 </div>
-                <div>
-                  <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الكيتل بيل</label>
-                  <input type="number" min="4" max="48" className="q-input" value={kbWeight} onChange={(e) => setKbWeight(e.target.value)} />
-                </div>
+                {USER_PROFILE.hasKettlebell && (
+                  <div>
+                    <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الكيتل بيل</label>
+                    <input type="number" min="4" max="48" className="q-input" value={kbWeight} onChange={(e) => setKbWeight(e.target.value)} />
+                  </div>
+                )}
               </div>
               <button type="submit" className="q-btn q-btn-primary q-btn-sm" style={{ alignSelf: 'flex-start' }}>
                 حفظ وتحديث التوصيات
               </button>
 
-              <div className="q-guide-box" style={{ gap: 6 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>أوزان البداية المقترحة:</div>
-                {startingWeights.map((w, i) => (
-                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
-                    <span>{w.name}</span>
-                    <strong style={{ color: 'var(--emerald)' }}>{w.val}</strong>
-                  </div>
-                ))}
-              </div>
+              {USER_PROFILE.hasKettlebell && (
+                <div className="q-guide-box" style={{ gap: 6 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>أوزان البداية المقترحة:</div>
+                  {startingWeights.map((w, i) => (
+                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                      <span>{w.name}</span>
+                      <strong style={{ color: 'var(--emerald)' }}>{w.val}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
             </form>
+
+            {/* Account & Logout */}
+            {currentUser && onLogout && (
+              <div
+                className="q-card q-card-tight"
+                style={{
+                  background: 'var(--bg)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{currentUser.name}</div>
+                  <div className="q-quiet" dir="ltr" style={{ textAlign: 'right' }}>
+                    {currentUser.email}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="q-btn q-btn-subtle q-btn-sm"
+                  style={{ color: 'var(--red)' }}
+                  onClick={onLogout}
+                >
+                  <LogOut size={14} /> خروج
+                </button>
+              </div>
+            )}
 
             {/* Backup */}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
@@ -347,6 +396,16 @@ export default function CoachSheet({
               </a>
             </p>
           </div>
+        )}
+
+        {/* Section 4: Admin Invite & Plan Management */}
+        {section === 'users' && currentUser?.role === 'admin' && (
+          <AdminUsersPanel
+            currentUser={currentUser}
+            previewPlanId={previewPlanId}
+            onChangePreviewPlan={onChangePreviewPlan}
+            onShowToast={onShowToast}
+          />
         )}
       </div>
     </div>

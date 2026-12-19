@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, X } from 'lucide-react';
+import { usePlan } from '../data/plansRegistry';
 import { getLatestWeightStats, getTodayKey } from '../utils/storage';
 
 /**
@@ -12,7 +13,8 @@ export default function MorningCheckinFlow({
   onSaveCheckin,
   onShowToast,
 }) {
-  const latest = getLatestWeightStats(state.bodyEntries).current;
+  const { USER_PROFILE } = usePlan();
+  const latest = getLatestWeightStats(state.bodyEntries, USER_PROFILE.startWeightKg).current;
   const [step, setStep] = useState(1);
   const [weightKg, setWeightKg] = useState(latest);
   const [waistCm, setWaistCm] = useState('');
@@ -57,7 +59,7 @@ export default function MorningCheckinFlow({
               {step === 1
                 ? 'وزنك النهاردة الصبح'
                 : step === 2
-                ? 'حالة الكتف والضهر'
+                ? `حالة ${USER_PROFILE.joint1Label} و${USER_PROFILE.joint2Label}`
                 : 'طاقتك النهاردة عاملة إيه؟'}
             </h2>
           </div>
@@ -114,7 +116,7 @@ export default function MorningCheckinFlow({
         {step === 2 && (
           <div className="q-list">
             <div className="q-list-row" style={{ flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>الكتف الشمال</span>
+              <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>{USER_PROFILE.joint1Label}</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 {[
                   { v: 1, lbl: 'مرتاح', cls: 'q-pill-emerald' },
@@ -135,7 +137,7 @@ export default function MorningCheckinFlow({
             </div>
 
             <div className="q-list-row" style={{ flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>يمين نص وأسفل الضهر</span>
+              <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>{USER_PROFILE.joint2Label}</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 {[
                   { v: 1, lbl: 'مرتاح', cls: 'q-pill-emerald' },

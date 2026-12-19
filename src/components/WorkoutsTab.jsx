@@ -12,8 +12,7 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import { PHASES, WARMUP_DRILLS, WORKOUT_DAYS } from '../data/planData';
-import { EXERCISE_SCIENCE } from '../data/exerciseScience';
+import { usePlan } from '../data/plansRegistry';
 import {
   getDailyLog,
   getExerciseLastSession,
@@ -101,6 +100,7 @@ function ExerciseMinimalRow({
   hasNext,
 }) {
   const numSets = ex.setsByPhase[phaseId] || 3;
+  const { EXERCISE_SCIENCE } = usePlan();
   const science = EXERCISE_SCIENCE[ex.id];
   const [showGuide, setShowGuide] = useState(true);
   const [guideTab, setGuideTab] = useState('form'); // 'form' | 'science'
@@ -425,6 +425,7 @@ export default function WorkoutsTab({
   onStartWorkoutFlow,
   onShowToast,
 }) {
+  const { EXERCISE_SCIENCE, PHASES, WARMUP_DRILLS, WORKOUT_DAYS } = usePlan();
   const todayLog = getDailyLog(state);
   const autoPhase = getPhaseFromWeek(state.currentWeek);
   const [viewPhase, setViewPhase] = useState(autoPhase);

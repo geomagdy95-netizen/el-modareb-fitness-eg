@@ -183,6 +183,28 @@ const EXERCISE_GIFS = {
     thumb: 'cardio/back-and-forth-step.thumb.webp',
     caption: 'حركة ومشي مستمر لتنشيط الدورة الدموية',
   },
+
+  // Postpartum & Toning Additions
+  'pelvic-tilt': {
+    gif: 'abs/pelvic-tilt.gif',
+    thumb: 'abs/pelvic-tilt.thumb.webp',
+    caption: 'إمالة الحوض اللطيفة لتفعيل البطن العميق وإرخاء مكان حقنة الضهر',
+  },
+  'bridge-march': {
+    gif: 'glutes/glute-bridge-march.gif',
+    thumb: 'glutes/glute-bridge-march.thumb.webp',
+    caption: 'رفع الحوض مع تبديل الرجلين ببطء وثبات بدون ضغط على القيصرية',
+  },
+  'wall-pushup': {
+    gif: 'pectorals/push-up-wall.gif',
+    thumb: 'pectorals/push-up-wall.thumb.webp',
+    caption: 'ضغط واقف على الحيطة لشد الصدر والدراعات بأمان كامل للبطن',
+  },
+  'lateral-raise': {
+    gif: 'delts/dumbbell-lateral-raise.gif',
+    thumb: 'delts/dumbbell-lateral-raise.thumb.webp',
+    caption: 'رفرفة جانبية خفيفة لشد الكتفين والدراعات',
+  },
 };
 
 export default function ExerciseIllustration({

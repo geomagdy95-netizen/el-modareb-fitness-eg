@@ -15,8 +15,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { EMERGENCY_BACK_ROUTINE, WARMUP_DRILLS, WORKOUT_DAYS } from '../data/planData';
-import { EXERCISE_SCIENCE } from '../data/exerciseScience';
+import { usePlan } from '../data/plansRegistry';
 import { getExerciseLastSession, shouldIncreaseWeight } from '../utils/storage';
 import ExerciseIllustration from './ExerciseIllustration';
 
@@ -94,9 +93,11 @@ export default function GuidedSessionFlow({
   onSwitchToBackFlow,
   onShowToast,
 }) {
+  const { EMERGENCY_BACK_ROUTINE, EXERCISE_SCIENCE, USER_PROFILE, WARMUP_DRILLS, WORKOUT_DAYS } = usePlan();
+
   const day = useMemo(
     () => WORKOUT_DAYS.find((d) => d.dayNumber === dayNumber) || WORKOUT_DAYS[0],
-    [dayNumber]
+    [dayNumber, WORKOUT_DAYS]
   );
 
   // Build ordered flow stages
@@ -378,13 +379,13 @@ export default function GuidedSessionFlow({
               مفاصلك عاملة إيه قبل ما نبدأ؟
             </h2>
             <p className="q-quiet" style={{ textAlign: 'center', maxWidth: 380 }}>
-              بنطّمن على الكتف الشمال ويمين الضهر عشان نظبّط حمل الجلسة النهاردة بأمان.
+              بنطّمن على {USER_PROFILE.joint1Label} و{USER_PROFILE.joint2Label} عشان نظبّط حمل الجلسة النهاردة بأمان.
             </p>
 
             <div className="q-card" style={{ width: '100%' }}>
               <div className="q-list">
                 <div className="q-list-row" style={{ flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>الكتف الشمال</span>
+                  <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{USER_PROFILE.joint1Label}</span>
                   <div style={{ display: 'flex', gap: 6 }}>
                     {[
                       { v: 1, lbl: 'مرتاح', cls: 'q-pill-emerald' },
@@ -405,7 +406,7 @@ export default function GuidedSessionFlow({
                 </div>
 
                 <div className="q-list-row" style={{ flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>يمين نص وأسفل الضهر</span>
+                  <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{USER_PROFILE.joint2Label}</span>
                   <div style={{ display: 'flex', gap: 6 }}>
                     {[
                       { v: 1, lbl: 'مرتاح', cls: 'q-pill-emerald' },

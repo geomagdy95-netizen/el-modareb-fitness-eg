@@ -1,25 +1,28 @@
 import React, { useState } from 'react';
-import { Check, Moon, Plus, Trash2 } from 'lucide-react';
-import {
-  EGYPTIAN_MEALS,
-  KITCHEN_SWAPS,
-  QUICK_EGYPTIAN_FOODS,
-  USER_PROFILE,
-} from '../data/planData';
+import { Check, Heart, Moon, Plus, Trash2 } from 'lucide-react';
+import { usePlan } from '../data/plansRegistry';
 import { getDailyLog } from '../utils/storage';
 
 export default function NutritionTab({
   state,
   onUpdateDaily,
   onToggleRamadan,
+  onToggleBreastfeeding,
   onShowToast,
 }) {
+  const { EGYPTIAN_MEALS, KITCHEN_SWAPS, QUICK_EGYPTIAN_FOODS, USER_PROFILE } = usePlan();
   const todayLog = getDailyLog(state);
   const slots = state.ramadanMode ? EGYPTIAN_MEALS.ramadan : EGYPTIAN_MEALS.normal;
   const quickFoods = todayLog.quickFoods || [];
 
+  const targetCalories =
+    USER_PROFILE.dailyCalories +
+    (USER_PROFILE.supportsBreastfeedingMode && state.breastfeedingMode
+      ? USER_PROFILE.breastfeedingExtraKcal || 350
+      : 0);
+
   const [subTab, setSubTab] = useState('meals');
-  const [twoWeekLoss, setTwoWeekLoss] = useState('1.2');
+  const [twoWeekLoss, setTwoWeekLoss] = useState('1.0');
   const [waistChanged, setWaistChanged] = useState('yes');
 
   let totalKcal = 0;
@@ -67,31 +70,31 @@ export default function NutritionTab({
 
   const getCalorieAdvice = () => {
     const weeklyRate = (Number(twoWeekLoss) || 0) / 2;
-    if (weeklyRate >= 0.4 && weeklyRate <= 0.95) {
+    if (weeklyRate >= 0.35 && weeklyRate <= 0.9) {
       return {
         pill: 'q-pill-emerald',
-        title: 'معدل مثالي — خليك على ٢,٢٥٠ سعر',
-        body: `معدلك ${weeklyRate.toFixed(2)} كجم أسبوعياً، بيحرق دهون ويحافظ على عضلاتك وطاقتك.`,
+        title: `معدل مثالي — الاستمرار على ${targetCalories} سعر`,
+        body: `معدلك ${weeklyRate.toFixed(2)} كجم أسبوعياً، بيحرق دهون بأمان ويحافظ على العضلات والطاقة.`,
       };
     }
-    if (weeklyRate < 0.4 && waistChanged === 'yes') {
+    if (weeklyRate < 0.35 && waistChanged === 'yes') {
       return {
         pill: 'q-pill-emerald',
-        title: 'إعادة تشكيل جسم (حرق دهون + عضل)',
-        body: 'طالما وسطك بيقل، استمر على ٢,٢٥٠ سعر أسبوعين كمان بدون تغيير.',
+        title: 'شد وتشكيل جسم ممتاز (حرق دهون + شد)',
+        body: `طالما الوسط بيقل، الاستمرار على ${targetCalories} سعر أسبوعين كمان بدون تغيير.`,
       };
     }
-    if (weeklyRate < 0.4 && waistChanged === 'no') {
+    if (weeklyRate < 0.35 && waistChanged === 'no') {
       return {
         pill: 'q-pill-amber',
-        title: 'نزّل ١٥٠ سعر أو زوّد ١,٥٠٠ خطوة',
-        body: 'لو فات ٣ أسابيع بدون تغيير وزن ولا وسط، قلّل ٣–٤ معالق رز أو نص رغيف مع الحفاظ على البروتين.',
+        title: 'تقليل ١٠٠–١٥٠ سعر أو زيادة ١,٥٠٠ خطوة',
+        body: 'لو فات ٣ أسابيع بدون تغيير وزن ولا وسط، تقليل ٣ معالق أرز أو نص رغيف مع الحفاظ على البروتين.',
       };
     }
     return {
       pill: 'q-pill-amber',
-      title: 'النزول سريع شوية — زوّد ١٥٠ سعر',
-      body: 'زوّد حصة نشويات نظيفة وبروتين عشان طاقتك وعضلاتك تفضل قوية.',
+      title: 'النزول سريع شوية — زيادة ١٥٠ سعر',
+      body: 'تزويد حصة نشويات نظيفة وبروتين عشان الطاقة والعضلات والتعافي يفضلوا بأعلى كفاءة.',
     };
   };
 
@@ -101,21 +104,39 @@ export default function NutritionTab({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Minimal Macro Header */}
       <section className="q-card">
-        <div className="q-section-head">
+        <div className="q-section-head" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div>
             <h1 className="q-page-title">الأكل المصري</h1>
-            <p className="q-quiet">حلال ومتوازن · الأولوية للبروتين أولاً</p>
+            <p className="q-quiet">أكل البيت المتوازن · الأولوية للبروتين أولاً</p>
           </div>
-          <button
-            type="button"
-            className={`q-btn q-btn-sm ${state.ramadanMode ? 'q-btn-emerald' : 'q-btn-subtle'}`}
-            onClick={() => {
-              onToggleRamadan();
-              onShowToast(!state.ramadanMode ? 'تم تفعيل وضع رمضان 🌙' : 'رجعنا للنظام العادي');
-            }}
-          >
-            <Moon size={14} /> {state.ramadanMode ? 'رمضان 🌙' : 'وضع رمضان'}
-          </button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {USER_PROFILE.supportsBreastfeedingMode && onToggleBreastfeeding && (
+              <button
+                type="button"
+                className={`q-btn q-btn-sm ${state.breastfeedingMode ? 'q-btn-emerald' : 'q-btn-subtle'}`}
+                onClick={() => {
+                  onToggleBreastfeeding();
+                  onShowToast(
+                    !state.breastfeedingMode
+                      ? 'تم تفعيل وضع الرضاعة (+٣٥٠ سعر ومية أعلى) ✓'
+                      : 'تم إيقاف وضع الرضاعة'
+                  );
+                }}
+              >
+                <Heart size={13} /> {state.breastfeedingMode ? 'وضع الرضاعة ✓' : 'وضع الرضاعة'}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`q-btn q-btn-sm ${state.ramadanMode ? 'q-btn-emerald' : 'q-btn-subtle'}`}
+              onClick={() => {
+                onToggleRamadan();
+                onShowToast(!state.ramadanMode ? 'تم تفعيل وضع رمضان 🌙' : 'رجعنا للنظام العادي');
+              }}
+            >
+              <Moon size={14} /> {state.ramadanMode ? 'رمضان 🌙' : 'وضع رمضان'}
+            </button>
+          </div>
         </div>
 
         <div className="q-grid-2">
@@ -138,7 +159,7 @@ export default function NutritionTab({
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 600 }}>
               <span>السعرات</span>
               <span className="num">
-                {totalKcal} من {USER_PROFILE.dailyCalories} سعر
+                {totalKcal} من {targetCalories} سعر
               </span>
             </div>
             <div className="q-bar-track">
@@ -146,16 +167,22 @@ export default function NutritionTab({
                 className="q-bar-fill"
                 style={{
                   background: 'var(--ink)',
-                  width: `${Math.min(100, Math.round((totalKcal / USER_PROFILE.dailyCalories) * 100))}%`,
+                  width: `${Math.min(100, Math.round((totalKcal / targetCalories) * 100))}%`,
                 }}
               />
             </div>
           </div>
         </div>
 
+        {USER_PROFILE.supportsBreastfeedingMode && state.breastfeedingMode && (
+          <div className="q-note-line" style={{ marginTop: 14 }}>
+            <strong>وضع الرضاعة الطبيعية مفعّل:</strong> تم إضافة +{USER_PROFILE.breastfeedingExtraKcal} سعر لدعم إدرار الحليب والطاقة بدون حرمان، مع هدف ٣–٣.٢ لتر مية يومياً.
+          </div>
+        )}
+
         {state.ramadanMode && (
           <div className="q-note-line" style={{ marginTop: 14 }}>
-            <strong>التمرين في رمضان:</strong> ٢٠ دقيقة خفيف قبل الفطار بـ ٤٠ دقيقة، أو التمرينة الكاملة بعد الفطار بساعة ونص.
+            <strong>التمرين في رمضان:</strong> ١٥–٢٠ دقيقة خفيف قبل الفطار بنص ساعة، أو التمرينة الكاملة بعد الفطار بساعة ونص.
           </div>
         )}
       </section>

@@ -1,4 +1,8 @@
-const STORAGE_KEY = 'el_modareb_eg_v1';
+const LEGACY_STORAGE_KEY = 'el_modareb_eg_v1';
+
+export function getStorageKeyForUser(userId) {
+  return userId ? `qawam_user_${userId}_v1` : LEGACY_STORAGE_KEY;
+}
 
 export function getTodayKey() {
   const now = new Date();
@@ -20,32 +24,32 @@ export function getPhaseFromWeek(week) {
   return 3;
 }
 
-export function createDefaultState() {
+export function createDefaultState(planProfile = null) {
   const today = getTodayKey();
+  const startWeight = planProfile?.startWeightKg ?? 112;
+  const hasKb = planProfile?.hasKettlebell ?? true;
   return {
     version: 1,
     theme: 'light',
     startDate: today,
     currentWeek: 1,
     ramadanMode: false,
+    breastfeedingMode: false,
     equipment: {
-      dbMinKg: 2,
-      dbMaxKg: 15,
-      kettlebellKg: 12,
+      dbMinKg: hasKb ? 2 : 1,
+      dbMaxKg: hasKb ? 15 : 6,
+      kettlebellKg: hasKb ? 12 : 0,
     },
-    // Map of YYYY-MM-DD -> { workoutDone, workoutDay, warmupDoneIds, waterMl, steps, shoulderPain, backTightness, mealsSelected: {slotId: optionId}, quickFoods: [{id, name, kcal, protein, count}] }
     dailyLogs: {},
-    // Map of exerciseId -> Array of { date, week, phase, sets: [{ weight, reps, pain }] }
     exerciseHistory: {},
-    // Array of { id, date, weightKg, waistCm, shoulderPain, backTightness, energy, notes }
     bodyEntries: [
       {
         id: 'baseline',
         date: today,
-        weightKg: 112,
+        weightKg: startWeight,
         waistCm: null,
-        shoulderPain: 3,
-        backTightness: 4,
+        shoulderPain: 2,
+        backTightness: 3,
         energy: 3,
         notes: 'نقطة البداية لخطة الـ ٦ شهور',
       },
@@ -53,30 +57,37 @@ export function createDefaultState() {
   };
 }
 
-export function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultState();
-    const parsed = JSON.parse(raw);
-    const def = createDefaultState();
-    return {
-      ...def,
-      ...parsed,
-      equipment: { ...def.equipment, ...(parsed.equipment || {}) },
-      dailyLogs: parsed.dailyLogs || {},
-      exerciseHistory: parsed.exerciseHistory || {},
-      bodyEntries: Array.isArray(parsed.bodyEntries) && parsed.bodyEntries.length > 0
+export function normalizeState(parsed, planProfile = null) {
+  const def = createDefaultState(planProfile);
+  if (!parsed || typeof parsed !== 'object') return def;
+  return {
+    ...def,
+    ...parsed,
+    equipment: { ...def.equipment, ...(parsed.equipment || {}) },
+    dailyLogs: parsed.dailyLogs || {},
+    exerciseHistory: parsed.exerciseHistory || {},
+    bodyEntries:
+      Array.isArray(parsed.bodyEntries) && parsed.bodyEntries.length > 0
         ? parsed.bodyEntries
         : def.bodyEntries,
-    };
+  };
+}
+
+export function loadState(userId = null, planProfile = null) {
+  try {
+    const key = getStorageKeyForUser(userId);
+    const raw = localStorage.getItem(key) || (userId === 'admin' ? localStorage.getItem(LEGACY_STORAGE_KEY) : null);
+    if (!raw) return createDefaultState(planProfile);
+    return normalizeState(JSON.parse(raw), planProfile);
   } catch {
-    return createDefaultState();
+    return createDefaultState(planProfile);
   }
 }
 
-export function saveState(state) {
+export function saveState(state, userId = null) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const key = getStorageKeyForUser(userId);
+    localStorage.setItem(key, JSON.stringify(state));
   } catch (e) {
     console.error('Failed to persist state', e);
   }
@@ -131,13 +142,13 @@ export function getWeeklyWorkoutsCount(dailyLogs) {
   return count;
 }
 
-export function getLatestWeightStats(bodyEntries) {
+export function getLatestWeightStats(bodyEntries, fallbackWeight = 112) {
   const valid = [...bodyEntries]
     .filter((e) => typeof e.weightKg === 'number' && !Number.isNaN(e.weightKg))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   if (valid.length === 0) {
-    return { current: 112, weeklyAvg: 112, deltaFromStart: 0, entries: [] };
+    return { current: fallbackWeight, weeklyAvg: fallbackWeight, deltaFromStart: 0, entries: [] };
   }
 
   const latest = valid[valid.length - 1].weightKg;

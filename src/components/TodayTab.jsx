@@ -6,13 +6,7 @@ import {
   Plus,
   ShieldAlert,
 } from 'lucide-react';
-import {
-  DAILY_COACH_TIPS,
-  EGYPTIAN_MEALS,
-  PHASES,
-  USER_PROFILE,
-  WORKOUT_DAYS,
-} from '../data/planData';
+import { usePlan } from '../data/plansRegistry';
 import {
   calculateStreak,
   getDailyLog,
@@ -93,6 +87,7 @@ export default function TodayTab({
   onNavigate,
   onShowToast,
 }) {
+  const { DAILY_COACH_TIPS, EGYPTIAN_MEALS, PHASES, USER_PROFILE, WORKOUT_DAYS } = usePlan();
   const todayLog = getDailyLog(state);
   const phaseId = getPhaseFromWeek(state.currentWeek);
   const phase = PHASES.find((p) => p.id === phaseId) || PHASES[0];
@@ -102,7 +97,7 @@ export default function TodayTab({
 
   const streak = calculateStreak(state.dailyLogs);
   const weeklyDone = getWeeklyWorkoutsCount(state.dailyLogs);
-  const weightStats = getLatestWeightStats(state.bodyEntries);
+  const weightStats = getLatestWeightStats(state.bodyEntries, USER_PROFILE.startWeightKg);
 
   const activeMealSlots = state.ramadanMode ? EGYPTIAN_MEALS.ramadan : EGYPTIAN_MEALS.normal;
   let todayKcal = 0;
@@ -327,12 +322,12 @@ export default function TodayTab({
 
         <div className="q-list">
           <JointMiniSelector
-            label="الكتف الشمال"
+            label={USER_PROFILE.joint1Label}
             value={todayLog.shoulderPain}
             onChange={(v) => onUpdateDaily({ shoulderPain: v })}
           />
           <JointMiniSelector
-            label="يمين نص وأسفل الضهر"
+            label={USER_PROFILE.joint2Label}
             value={todayLog.backTightness}
             onChange={(v) => onUpdateDaily({ backTightness: v })}
           />

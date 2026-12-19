@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarCheck,
   Dumbbell,
@@ -14,8 +14,12 @@ import {
   getSuggestedDayNumber,
   getTodayKey,
   loadState,
+  normalizeState,
   saveState,
 } from './utils/storage';
+import { fetchCloudState, fetchMe, logout, saveCloudState } from './utils/api';
+import { getPlanById, PlanProvider } from './data/plansRegistry';
+import AuthGate from './components/AuthGate';
 import TodayTab from './components/TodayTab';
 import WorkoutsTab from './components/WorkoutsTab';
 import NutritionTab from './components/NutritionTab';
@@ -43,13 +47,19 @@ function QawamLogoMark() {
   );
 }
 
-export default function App() {
-  const [state, setState] = useState(() => loadState());
+function AuthenticatedApp({ currentUser, onLogout }) {
+  const [previewPlanId, setPreviewPlanId] = useState(null);
+  const effectivePlanId =
+    currentUser?.role === 'admin' && previewPlanId ? previewPlanId : currentUser?.planId || 'male_main';
+  const plan = getPlanById(effectivePlanId);
+
+  const [state, setState] = useState(() => loadState(currentUser.id, plan.USER_PROFILE));
+  const [cloudReady, setCloudReady] = useState(false);
   const [activeTab, setActiveTab] = useState('today');
   const [selectedDay, setSelectedDay] = useState(() => getSuggestedDayNumber());
   const [toast, setToast] = useState('');
 
-  // Slide-over Coach/Joints/Settings Sheet
+  // Slide-over Coach/Joints/Settings/Admin Sheet
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
   const [coachSection, setCoachSection] = useState('back');
 
@@ -64,6 +74,8 @@ export default function App() {
 
   // Native PWA Install Prompt (Android Chrome / Edge / Desktop)
   const [installPrompt, setInstallPrompt] = useState(null);
+  const syncTimerRef = useRef(null);
+  const skipNextCloudSave = useRef(true);
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
@@ -79,19 +91,51 @@ export default function App() {
     };
   }, []);
 
-  const handleInstallPwa = async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setInstallPrompt(null);
-      showToast('تم تثبيت قَوَام كتطبيق على موبايلك ✓');
-    }
-  };
-
+  // Load user's cloud state from Cloudflare D1 on login
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    let active = true;
+    const ownPlan = getPlanById(currentUser.planId);
+    const localInitial = loadState(currentUser.id, ownPlan.USER_PROFILE);
+    skipNextCloudSave.current = true;
+    setState(localInitial);
+
+    fetchCloudState()
+      .then((res) => {
+        if (!active) return;
+        if (res.ok && res.data?.state) {
+          const normalized = normalizeState(res.data.state, ownPlan.USER_PROFILE);
+          skipNextCloudSave.current = true;
+          setState(normalized);
+          saveState(normalized, currentUser.id);
+        } else if (res.ok && res.data?.state === null) {
+          // First login for this user: seed cloud with local state (preserves admin's prior data)
+          saveCloudState(localInitial).catch(() => {});
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setCloudReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser.id, currentUser.planId]);
+
+  // Persist locally + debounced sync to Cloudflare D1
+  useEffect(() => {
+    saveState(state, currentUser.id);
+    if (!cloudReady) return;
+    if (skipNextCloudSave.current) {
+      skipNextCloudSave.current = false;
+      return;
+    }
+    clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      saveCloudState(state).catch(() => {});
+    }, 1000);
+    return () => clearTimeout(syncTimerRef.current);
+  }, [state, currentUser.id, cloudReady]);
 
   useEffect(() => {
     const theme = state.theme === 'dark' ? 'dark' : 'light';
@@ -113,6 +157,16 @@ export default function App() {
   }, [toast]);
 
   const showToast = (msg) => setToast(msg);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+      showToast('تم تثبيت قَوَام كتطبيق على موبايلك ✓');
+    }
+  };
 
   const openCoachSheet = (section = 'back') => {
     setCoachSection(section);
@@ -187,244 +241,337 @@ export default function App() {
     setState((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }));
   };
 
+  const isPreviewingOther =
+    currentUser?.role === 'admin' && previewPlanId && previewPlanId !== currentUser.planId;
+
   return (
-    <div className="q-app-shell">
-      {/* Desktop-Only Minimal Glass Header (hidden on mobile for native app feel) */}
-      <header className="q-header">
-        <div className="q-header-inner">
-          <div className="q-brand">
-            <div className="q-brand-mark">
-              <QawamLogoMark />
+    <PlanProvider planId={effectivePlanId}>
+      <div className="q-app-shell">
+        {/* Desktop-Only Minimal Glass Header (hidden on mobile for native app feel) */}
+        <header className="q-header">
+          <div className="q-header-inner">
+            <div className="q-brand">
+              <div className="q-brand-mark">
+                <QawamLogoMark />
+              </div>
+              <div>
+                <div className="q-brand-name">قَوَام · {currentUser.name}</div>
+                <div className="q-brand-meta">أسبوع {state.currentWeek} · م{phaseNum}</div>
+              </div>
             </div>
-            <div>
-              <div className="q-brand-name">قَوَام</div>
-              <div className="q-brand-meta">أسبوع {state.currentWeek} · م{phaseNum}</div>
+
+            <div className="q-header-actions">
+              <button
+                type="button"
+                className="q-icon-btn"
+                aria-label="تبديل الوضع الداكن والفاتح"
+                onClick={toggleTheme}
+              >
+                {state.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+
+              <button
+                type="button"
+                className="q-icon-btn"
+                onClick={() => openCoachSheet(currentUser?.role === 'admin' ? 'users' : 'back')}
+              >
+                <SlidersHorizontal size={15} />
+                <span>المفاصل والإعدادات</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Clean Centered Desktop 4-Tab Pill */}
+        <nav className="q-desktop-nav" aria-label="التنقل الرئيسي">
+          <div className="q-nav-track">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`q-nav-tab ${activeTab === item.id ? 'active' : ''}`}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* Centered Single-Column Content */}
+        <main className="q-main">
+          {/* Native Borderless Mobile Large-Title Row */}
+          <div className="q-mob-screen-head">
+            <div className="q-mob-title-wrap">
+              <span className="q-mob-screen-title">{currentTabLabel}</span>
+              <span className="q-mob-week-chip num">
+                {currentUser.name} · أسبوع {state.currentWeek}
+              </span>
+            </div>
+            <div className="q-header-actions">
+              {installPrompt && (
+                <button
+                  type="button"
+                  className="q-pill q-pill-emerald"
+                  onClick={handleInstallPwa}
+                >
+                  تثبيت كتطبيق
+                </button>
+              )}
+              <button
+                type="button"
+                className="q-icon-circle"
+                aria-label="تبديل الوضع الداكن والفاتح"
+                onClick={toggleTheme}
+              >
+                {state.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+              <button
+                type="button"
+                className="q-icon-circle"
+                aria-label="المفاصل والإعدادات"
+                onClick={() => openCoachSheet('back')}
+              >
+                <SlidersHorizontal size={16} />
+              </button>
             </div>
           </div>
 
-          <div className="q-header-actions">
-            <button
-              type="button"
-              className="q-icon-btn"
-              aria-label="تبديل الوضع الداكن والفاتح"
-              onClick={toggleTheme}
+          {isPreviewingOther && (
+            <div
+              className="q-note-line"
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
             >
-              {state.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
+              <span>
+                وضع معاينة المدير: <strong>{plan.shortLabel}</strong>
+              </span>
+              <button
+                type="button"
+                className="q-btn q-btn-subtle q-btn-sm"
+                onClick={() => setPreviewPlanId(null)}
+              >
+                رجوع لخطتي
+              </button>
+            </div>
+          )}
 
-            <button
-              type="button"
-              className="q-icon-btn"
-              onClick={() => openCoachSheet('back')}
-            >
-              <SlidersHorizontal size={15} />
-              <span>المفاصل والإعدادات</span>
-            </button>
-          </div>
-        </div>
-      </header>
+          {activeTab === 'today' && (
+            <TodayTab
+              state={state}
+              onUpdateDaily={handleUpdateDaily}
+              onGoToWorkoutDay={handleGoToWorkoutDay}
+              onStartWorkoutFlow={startWorkoutFlow}
+              onStartBackFlow={startBackFlow}
+              onStartMorningCheckin={() => setMorningFlowOpen(true)}
+              onNavigate={(tab) => {
+                setActiveTab(tab);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onShowToast={showToast}
+            />
+          )}
 
-      {/* Clean Centered Desktop 4-Tab Pill */}
-      <nav className="q-desktop-nav" aria-label="التنقل الرئيسي">
-        <div className="q-nav-track">
+          {activeTab === 'workouts' && (
+            <WorkoutsTab
+              state={state}
+              selectedDay={selectedDay}
+              onSelectDay={setSelectedDay}
+              onUpdateDaily={handleUpdateDaily}
+              onSaveExercise={handleSaveExercise}
+              onChangeWeek={(w) => setState((prev) => ({ ...prev, currentWeek: w }))}
+              onStartTimer={startTimer}
+              onStartWorkoutFlow={startWorkoutFlow}
+              onShowToast={showToast}
+            />
+          )}
+
+          {activeTab === 'nutrition' && (
+            <NutritionTab
+              state={state}
+              onUpdateDaily={handleUpdateDaily}
+              onToggleRamadan={() =>
+                setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
+              }
+              onToggleBreastfeeding={() =>
+                setState((prev) => ({ ...prev, breastfeedingMode: !prev.breastfeedingMode }))
+              }
+              onShowToast={showToast}
+            />
+          )}
+
+          {activeTab === 'progress' && (
+            <ProgressTab
+              state={state}
+              onAddBodyEntry={(entry) =>
+                setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }))
+              }
+              onDeleteBodyEntry={(id) => {
+                setState((prev) => ({
+                  ...prev,
+                  bodyEntries: prev.bodyEntries.filter((e) => e.id !== id),
+                }));
+                showToast('تم حذف القياس');
+              }}
+              onOpenSettings={() => openCoachSheet('settings')}
+              onShowToast={showToast}
+            />
+          )}
+        </main>
+
+        {/* Clean 4-Tab Mobile Bottom Nav */}
+        <nav className="q-mobile-nav" aria-label="التنقل السريع">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
+            const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                className={`q-nav-tab ${activeTab === item.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(item.id)}
+                className={`q-mob-tab ${active ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               >
-                <Icon size={16} />
+                <Icon size={20} />
                 <span>{item.label}</span>
               </button>
             );
           })}
-        </div>
-      </nav>
+        </nav>
 
-      {/* Centered Single-Column Content */}
-      <main className="q-main">
-        {/* Native Borderless Mobile Large-Title Row (no extra website header bar) */}
-        <div className="q-mob-screen-head">
-          <div className="q-mob-title-wrap">
-            <span className="q-mob-screen-title">{currentTabLabel}</span>
-            <span className="q-mob-week-chip num">أسبوع {state.currentWeek}</span>
-          </div>
-          <div className="q-header-actions">
-            {installPrompt && (
-              <button
-                type="button"
-                className="q-pill q-pill-emerald"
-                onClick={handleInstallPwa}
-              >
-                تثبيت كتطبيق
-              </button>
-            )}
-            <button
-              type="button"
-              className="q-icon-circle"
-              aria-label="تبديل الوضع الداكن والفاتح"
-              onClick={toggleTheme}
-            >
-              {state.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            <button
-              type="button"
-              className="q-icon-circle"
-              aria-label="المفاصل والإعدادات"
-              onClick={() => openCoachSheet('back')}
-            >
-              <SlidersHorizontal size={16} />
-            </button>
-          </div>
-        </div>
-
-        {activeTab === 'today' && (
-          <TodayTab
-            state={state}
-            onUpdateDaily={handleUpdateDaily}
-            onGoToWorkoutDay={handleGoToWorkoutDay}
-            onStartWorkoutFlow={startWorkoutFlow}
-            onStartBackFlow={startBackFlow}
-            onStartMorningCheckin={() => setMorningFlowOpen(true)}
-            onNavigate={(tab) => {
-              setActiveTab(tab);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onShowToast={showToast}
+        {/* Global Slim Floating Rest / Hold Timer */}
+        {timerState.visible && !sessionFlow.open && (
+          <TimerBar
+            initialSec={timerState.sec}
+            label={timerState.label}
+            autoStartKey={timerState.key}
+            onClose={() => setTimerState((prev) => ({ ...prev, visible: false }))}
           />
         )}
 
-        {activeTab === 'workouts' && (
-          <WorkoutsTab
-            state={state}
-            selectedDay={selectedDay}
-            onSelectDay={setSelectedDay}
-            onUpdateDaily={handleUpdateDaily}
-            onSaveExercise={handleSaveExercise}
-            onChangeWeek={(w) => setState((prev) => ({ ...prev, currentWeek: w }))}
-            onStartTimer={startTimer}
-            onStartWorkoutFlow={startWorkoutFlow}
-            onShowToast={showToast}
-          />
-        )}
-
-        {activeTab === 'nutrition' && (
-          <NutritionTab
-            state={state}
-            onUpdateDaily={handleUpdateDaily}
-            onToggleRamadan={() =>
-              setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
-            }
-            onShowToast={showToast}
-          />
-        )}
-
-        {activeTab === 'progress' && (
-          <ProgressTab
-            state={state}
-            onAddBodyEntry={(entry) =>
-              setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }))
-            }
-            onDeleteBodyEntry={(id) => {
-              setState((prev) => ({
-                ...prev,
-                bodyEntries: prev.bodyEntries.filter((e) => e.id !== id),
-              }));
-              showToast('تم حذف القياس');
-            }}
-            onOpenSettings={() => openCoachSheet('settings')}
-            onShowToast={showToast}
-          />
-        )}
-      </main>
-
-      {/* Clean 4-Tab Mobile Bottom Nav */}
-      <nav className="q-mobile-nav" aria-label="التنقل السريع">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`q-mob-tab ${active ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab(item.id);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            >
-              <Icon size={20} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Global Slim Floating Rest / Hold Timer */}
-      {timerState.visible && !sessionFlow.open && (
-        <TimerBar
-          initialSec={timerState.sec}
-          label={timerState.label}
-          autoStartKey={timerState.key}
-          onClose={() => setTimerState((prev) => ({ ...prev, visible: false }))}
+        {/* Full-Screen Guided Session Flow Player */}
+        <GuidedSessionFlow
+          open={sessionFlow.open}
+          mode={sessionFlow.mode}
+          dayNumber={sessionFlow.dayNumber}
+          phaseId={sessionFlow.phaseId}
+          state={state}
+          onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
+          onUpdateDaily={handleUpdateDaily}
+          onSaveExercise={handleSaveExercise}
+          onSwitchToBackFlow={startBackFlow}
+          onShowToast={showToast}
         />
-      )}
 
-      {/* Full-Screen Guided Session Flow Player */}
-      <GuidedSessionFlow
-        open={sessionFlow.open}
-        mode={sessionFlow.mode}
-        dayNumber={sessionFlow.dayNumber}
-        phaseId={sessionFlow.phaseId}
-        state={state}
-        onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
-        onUpdateDaily={handleUpdateDaily}
-        onSaveExercise={handleSaveExercise}
-        onSwitchToBackFlow={startBackFlow}
-        onShowToast={showToast}
-      />
+        {/* 15-Second Guided Morning Check-In Flow */}
+        <MorningCheckinFlow
+          open={morningFlowOpen}
+          state={state}
+          onClose={() => setMorningFlowOpen(false)}
+          onSaveCheckin={(entry) => {
+            setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
+            handleUpdateDaily({
+              shoulderPain: entry.shoulderPain,
+              backTightness: entry.backTightness,
+            });
+          }}
+          onShowToast={showToast}
+        />
 
-      {/* 15-Second Guided Morning Check-In Flow */}
-      <MorningCheckinFlow
-        open={morningFlowOpen}
-        state={state}
-        onClose={() => setMorningFlowOpen(false)}
-        onSaveCheckin={(entry) => {
-          setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
-          handleUpdateDaily({
-            shoulderPain: entry.shoulderPain,
-            backTightness: entry.backTightness,
-          });
-        }}
-        onShowToast={showToast}
-      />
+        {/* Global Slide-Over Sheet for Joints, Back Release, Pain Scale, Settings & Admin Users */}
+        <CoachSheet
+          open={coachSheetOpen}
+          initialSection={coachSection}
+          state={state}
+          currentUser={currentUser}
+          previewPlanId={previewPlanId}
+          onChangePreviewPlan={setPreviewPlanId}
+          onLogout={onLogout}
+          onClose={() => setCoachSheetOpen(false)}
+          onToggleTheme={toggleTheme}
+          onToggleRamadan={() =>
+            setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
+          }
+          onChangeWeek={(w) => setState((prev) => ({ ...prev, currentWeek: w }))}
+          onUpdateEquipment={(eq) => setState((prev) => ({ ...prev, equipment: eq }))}
+          onImportState={(imported) => setState(imported)}
+          onStartTimer={startTimer}
+          onStartBackFlow={startBackFlow}
+          onShowToast={showToast}
+        />
 
-      {/* Global Slide-Over Sheet for Joints, Back Release, Pain Scale, Theme & Equipment */}
-      <CoachSheet
-        open={coachSheetOpen}
-        initialSection={coachSection}
-        state={state}
-        onClose={() => setCoachSheetOpen(false)}
-        onToggleTheme={toggleTheme}
-        onToggleRamadan={() =>
-          setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
-        }
-        onChangeWeek={(w) => setState((prev) => ({ ...prev, currentWeek: w }))}
-        onUpdateEquipment={(eq) => setState((prev) => ({ ...prev, equipment: eq }))}
-        onImportState={(imported) => setState(imported)}
-        onStartTimer={startTimer}
-        onStartBackFlow={startBackFlow}
-        onShowToast={showToast}
-      />
-
-      {toast && (
-        <div className="q-toast" role="status" aria-live="polite">
-          {toast}
-        </div>
-      )}
-    </div>
+        {toast && (
+          <div className="q-toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        )}
+      </div>
+    </PlanProvider>
   );
+}
+
+export default function App() {
+  const [authStatus, setAuthStatus] = useState('loading'); // 'loading' | 'db_not_bound' | 'needs_setup' | 'unauthenticated' | 'authenticated'
+  const [currentUser, setCurrentUser] = useState(null);
+
+  const checkSession = useCallback(async () => {
+    setAuthStatus('loading');
+    try {
+      const res = await fetchMe();
+      if (res.status === 503 && res.data?.error === 'db_not_bound') {
+        setAuthStatus('db_not_bound');
+        setCurrentUser(null);
+        return;
+      }
+      if (res.ok && res.data?.authenticated && res.data?.user) {
+        setCurrentUser(res.data.user);
+        setAuthStatus('authenticated');
+        return;
+      }
+      if (res.ok && res.data?.needsSetup) {
+        setCurrentUser(null);
+        setAuthStatus('needs_setup');
+        return;
+      }
+      setCurrentUser(null);
+      setAuthStatus('unauthenticated');
+    } catch {
+      setCurrentUser(null);
+      setAuthStatus('unauthenticated');
+    }
+  }, []);
+
+  useEffect(() => {
+    checkSession();
+  }, [checkSession]);
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch {
+      // Ignore network errors on logout
+    }
+    setCurrentUser(null);
+    setAuthStatus('unauthenticated');
+  };
+
+  if (authStatus !== 'authenticated' || !currentUser) {
+    return (
+      <AuthGate
+        status={authStatus}
+        onAuthenticated={(user) => {
+          setCurrentUser(user);
+          setAuthStatus('authenticated');
+        }}
+        onRetry={checkSession}
+      />
+    );
+  }
+
+  return <AuthenticatedApp currentUser={currentUser} onLogout={handleLogout} />;
 }
