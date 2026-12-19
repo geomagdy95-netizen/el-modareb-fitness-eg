@@ -192,18 +192,21 @@ function AuthenticatedApp({ currentUser, onLogout }) {
     setSessionFlow({ open: true, mode: 'back', dayNumber: selectedDay, phaseId: phaseNum });
   };
 
-  const handleUpdateDaily = (patch) => {
-    const todayKey = getTodayKey();
+  const handleUpdateDayLog = (dateKey, patch) => {
     setState((prev) => {
-      const current = getDailyLog(prev, todayKey);
+      const current = getDailyLog(prev, dateKey);
       return {
         ...prev,
         dailyLogs: {
           ...prev.dailyLogs,
-          [todayKey]: { ...current, ...patch },
+          [dateKey]: { ...current, ...patch },
         },
       };
     });
+  };
+
+  const handleUpdateDaily = (patch) => {
+    handleUpdateDayLog(getTodayKey(), patch);
   };
 
   const handleSaveExercise = (exerciseId, sets, phaseId) => {
@@ -392,7 +395,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
           {activeTab === 'nutrition' && (
             <NutritionTab
               state={state}
-              onUpdateDaily={handleUpdateDaily}
+              onUpdateDayLog={handleUpdateDayLog}
               onToggleRamadan={() =>
                 setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
               }

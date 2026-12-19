@@ -7,6 +7,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
+import { computeDayNutrition } from '../data/egyptianRecipes';
 import {
   calculateStreak,
   getDailyLog,
@@ -100,20 +101,14 @@ export default function TodayTab({
   const weightStats = getLatestWeightStats(state.bodyEntries, USER_PROFILE.startWeightKg);
 
   const activeMealSlots = state.ramadanMode ? EGYPTIAN_MEALS.ramadan : EGYPTIAN_MEALS.normal;
-  let todayKcal = 0;
-  let todayProtein = 0;
-  activeMealSlots.forEach((slot) => {
-    const pickedId = todayLog.mealsSelected?.[slot.slotId];
-    const opt = slot.options.find((o) => o.id === pickedId);
-    if (opt) {
-      todayKcal += opt.kcal;
-      todayProtein += opt.protein;
-    }
-  });
-  (todayLog.quickFoods || []).forEach((item) => {
-    todayKcal += item.kcal * item.count;
-    todayProtein += item.protein * item.count;
-  });
+  const nutritionTotals = computeDayNutrition(
+    todayLog,
+    USER_PROFILE.planId || 'male_main',
+    state.ramadanMode,
+    activeMealSlots
+  );
+  const todayKcal = nutritionTotals.kcal;
+  const todayProtein = nutritionTotals.protein;
 
   const waterLiters = (todayLog.waterMl || 0) / 1000;
   const waterDone = waterLiters >= 2.5;
