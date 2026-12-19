@@ -87,8 +87,10 @@ export default function TodayTab({
   state,
   onUpdateDaily,
   onGoToWorkoutDay,
+  onStartWorkoutFlow,
+  onStartBackFlow,
+  onStartMorningCheckin,
   onNavigate,
-  onOpenCoachSheet,
   onShowToast,
 }) {
   const todayLog = getDailyLog(state);
@@ -132,8 +134,8 @@ export default function TodayTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Main Minimal Focus Card */}
-      <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Main Minimal Focus Card — One Tap Starts Full Guided Flow */}
+      <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
           <div style={{ minWidth: 0 }}>
             <p className="q-quiet" style={{ marginBottom: 4 }}>
@@ -151,11 +153,39 @@ export default function TodayTab({
         <button
           type="button"
           className="q-btn q-btn-primary q-btn-full"
-          onClick={() => onGoToWorkoutDay(todayWorkout.dayNumber)}
+          onClick={() => onStartWorkoutFlow(todayWorkout.dayNumber)}
         >
-          <span>{todayLog.workoutDone ? 'مراجعة تمرينة النهاردة' : 'ابدأ تمرينة النهاردة'}</span>
+          <span>{todayLog.workoutDone ? 'إعادة تمرينة النهاردة خطوة بخطوة' : 'ابدأ تمرينة النهاردة خطوة بخطوة'}</span>
           <ArrowLeft size={17} />
         </button>
+
+        {/* Quick Guided Micro-Flows Strip */}
+        <div className="q-grid-3">
+          <button
+            type="button"
+            className="q-btn q-btn-subtle q-btn-sm"
+            style={{ whiteSpace: 'nowrap', paddingInline: 8 }}
+            onClick={onStartMorningCheckin}
+          >
+            تسجيل الصبح
+          </button>
+          <button
+            type="button"
+            className="q-btn q-btn-subtle q-btn-sm"
+            style={{ whiteSpace: 'nowrap', paddingInline: 8 }}
+            onClick={onStartBackFlow}
+          >
+            فكّ الضهر
+          </button>
+          <button
+            type="button"
+            className="q-btn q-btn-ghost q-btn-sm"
+            style={{ whiteSpace: 'nowrap', paddingInline: 8 }}
+            onClick={() => onGoToWorkoutDay(todayWorkout.dayNumber)}
+          >
+            عرض الجدول
+          </button>
+        </div>
       </section>
 
       {/* Hairline Daily Checklist (Zero Nested Cards!) */}
@@ -289,9 +319,9 @@ export default function TodayTab({
             type="button"
             className="q-btn q-btn-ghost q-btn-sm"
             style={{ color: 'var(--emerald)' }}
-            onClick={() => onOpenCoachSheet('back')}
+            onClick={onStartBackFlow}
           >
-            فكّ الضهر (٥ دقايق)
+            ابدأ فكّ الضهر (٥ د)
           </button>
         </div>
 

@@ -23,6 +23,7 @@ export default function CoachSheet({
   onUpdateEquipment,
   onImportState,
   onStartTimer,
+  onStartBackFlow,
   onShowToast,
 }) {
   const [section, setSection] = useState(initialSection);
@@ -134,7 +135,15 @@ export default function CoachSheet({
 
         {/* Section 1: 5-Min Back Release */}
         {section === 'back' && (
-          <div className="q-list">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <button
+              type="button"
+              className="q-btn q-btn-primary q-btn-full"
+              onClick={onStartBackFlow}
+            >
+              ابدأ جلسة فكّ الضهر خطوة بخطوة (٥ دقايق) ←
+            </button>
+            <div className="q-list">
             {EMERGENCY_BACK_ROUTINE.map((step, i) => (
               <div key={step.id} className="q-list-row" style={{ alignItems: 'flex-start' }}>
                 <div style={{ display: 'flex', gap: 12, flex: 1 }}>
@@ -162,6 +171,7 @@ export default function CoachSheet({
                 </button>
               </div>
             ))}
+            </div>
           </div>
         )}
 

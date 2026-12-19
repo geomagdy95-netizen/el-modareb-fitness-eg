@@ -422,6 +422,7 @@ export default function WorkoutsTab({
   onSaveExercise,
   onChangeWeek,
   onStartTimer,
+  onStartWorkoutFlow,
   onShowToast,
 }) {
   const todayLog = getDailyLog(state);
@@ -468,7 +469,7 @@ export default function WorkoutsTab({
         ))}
       </div>
 
-      {/* Minimal Header Card */}
+      {/* Minimal Header Card with Guided Flow Launcher */}
       <section className="q-card q-card-tight">
         <div className="q-section-head" style={{ marginBottom: 10 }}>
           <div>
@@ -485,7 +486,7 @@ export default function WorkoutsTab({
             className={`q-btn q-btn-sm ${
               todayLog.workoutDone && todayLog.workoutDay === day.dayNumber
                 ? 'q-btn-emerald'
-                : 'q-btn-primary'
+                : 'q-btn-subtle'
             }`}
             onClick={() => {
               const mark = !(todayLog.workoutDone && todayLog.workoutDay === day.dayNumber);
@@ -494,13 +495,23 @@ export default function WorkoutsTab({
             }}
           >
             <Check size={15} />
-            {todayLog.workoutDone && todayLog.workoutDay === day.dayNumber ? 'خلصت ✓' : 'إنهاء التمرينة'}
+            {todayLog.workoutDone && todayLog.workoutDay === day.dayNumber ? 'خلصت ✓' : 'تم'}
           </button>
         </div>
 
-        <p className="q-quiet" style={{ lineHeight: 1.6, marginBottom: 14 }}>
+        <p className="q-quiet" style={{ lineHeight: 1.6, marginBottom: 12 }}>
           {day.coachIntro}
         </p>
+
+        <button
+          type="button"
+          className="q-btn q-btn-primary q-btn-full"
+          style={{ marginBottom: 12 }}
+          onClick={() => onStartWorkoutFlow(day.dayNumber, viewPhase)}
+        >
+          <Play size={16} />
+          <span>ابدأ الجلسة خطوة بخطوة ({day.durationByPhase[viewPhase]})</span>
+        </button>
 
         {/* Quiet Phase Switcher */}
         <div className="q-segmented">

@@ -22,6 +22,8 @@ import NutritionTab from './components/NutritionTab';
 import ProgressTab from './components/ProgressTab';
 import CoachSheet from './components/CoachSheet';
 import TimerBar from './components/TimerBar';
+import GuidedSessionFlow from './components/GuidedSessionFlow';
+import MorningCheckinFlow from './components/MorningCheckinFlow';
 
 const NAV_ITEMS = [
   { id: 'today', label: 'اليوم', icon: CalendarCheck },
@@ -51,7 +53,13 @@ export default function App() {
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
   const [coachSection, setCoachSection] = useState('back');
 
-  // Global slim floating timer (auto-triggered on set check or back-release drill)
+  // Full-screen Guided Session Flow ('workout' | 'back')
+  const [sessionFlow, setSessionFlow] = useState({ open: false, mode: 'workout', dayNumber: 1, phaseId: 1 });
+
+  // 15-Second Morning Check-In Guided Flow
+  const [morningFlowOpen, setMorningFlowOpen] = useState(false);
+
+  // Global slim floating timer
   const [timerState, setTimerState] = useState({ visible: false, key: 0, sec: 60, label: 'راحة' });
 
   useEffect(() => {
@@ -82,6 +90,20 @@ export default function App() {
 
   const startTimer = (sec, label) => {
     setTimerState((prev) => ({ visible: true, key: prev.key + 1, sec, label }));
+  };
+
+  const phaseNum = getPhaseFromWeek(state.currentWeek);
+
+  const startWorkoutFlow = (dayNum, phaseOverride = phaseNum) => {
+    setTimerState((prev) => ({ ...prev, visible: false }));
+    setCoachSheetOpen(false);
+    setSessionFlow({ open: true, mode: 'workout', dayNumber: dayNum, phaseId: phaseOverride });
+  };
+
+  const startBackFlow = () => {
+    setTimerState((prev) => ({ ...prev, visible: false }));
+    setCoachSheetOpen(false);
+    setSessionFlow({ open: true, mode: 'back', dayNumber: selectedDay, phaseId: phaseNum });
   };
 
   const handleUpdateDaily = (patch) => {
@@ -132,8 +154,6 @@ export default function App() {
   const toggleTheme = () => {
     setState((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }));
   };
-
-  const phaseNum = getPhaseFromWeek(state.currentWeek);
 
   return (
     <div>
@@ -199,11 +219,13 @@ export default function App() {
             state={state}
             onUpdateDaily={handleUpdateDaily}
             onGoToWorkoutDay={handleGoToWorkoutDay}
+            onStartWorkoutFlow={startWorkoutFlow}
+            onStartBackFlow={startBackFlow}
+            onStartMorningCheckin={() => setMorningFlowOpen(true)}
             onNavigate={(tab) => {
               setActiveTab(tab);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onOpenCoachSheet={openCoachSheet}
             onShowToast={showToast}
           />
         )}
@@ -217,6 +239,7 @@ export default function App() {
             onSaveExercise={handleSaveExercise}
             onChangeWeek={(w) => setState((prev) => ({ ...prev, currentWeek: w }))}
             onStartTimer={startTimer}
+            onStartWorkoutFlow={startWorkoutFlow}
             onShowToast={showToast}
           />
         )}
@@ -274,7 +297,7 @@ export default function App() {
       </nav>
 
       {/* Global Slim Floating Rest / Hold Timer */}
-      {timerState.visible && (
+      {timerState.visible && !sessionFlow.open && (
         <TimerBar
           initialSec={timerState.sec}
           label={timerState.label}
@@ -282,6 +305,35 @@ export default function App() {
           onClose={() => setTimerState((prev) => ({ ...prev, visible: false }))}
         />
       )}
+
+      {/* Full-Screen Guided Session Flow Player */}
+      <GuidedSessionFlow
+        open={sessionFlow.open}
+        mode={sessionFlow.mode}
+        dayNumber={sessionFlow.dayNumber}
+        phaseId={sessionFlow.phaseId}
+        state={state}
+        onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
+        onUpdateDaily={handleUpdateDaily}
+        onSaveExercise={handleSaveExercise}
+        onSwitchToBackFlow={startBackFlow}
+        onShowToast={showToast}
+      />
+
+      {/* 15-Second Guided Morning Check-In Flow */}
+      <MorningCheckinFlow
+        open={morningFlowOpen}
+        state={state}
+        onClose={() => setMorningFlowOpen(false)}
+        onSaveCheckin={(entry) => {
+          setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
+          handleUpdateDaily({
+            shoulderPain: entry.shoulderPain,
+            backTightness: entry.backTightness,
+          });
+        }}
+        onShowToast={showToast}
+      />
 
       {/* Global Slide-Over Sheet for Joints, Back Release, Pain Scale, Theme & Equipment */}
       <CoachSheet
@@ -297,6 +349,7 @@ export default function App() {
         onUpdateEquipment={(eq) => setState((prev) => ({ ...prev, equipment: eq }))}
         onImportState={(imported) => setState(imported)}
         onStartTimer={startTimer}
+        onStartBackFlow={startBackFlow}
         onShowToast={showToast}
       />
 

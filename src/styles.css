@@ -1222,3 +1222,103 @@ a {
   line-height: 1.45;
 }
 
+/* Full-Screen Mobile Guided Session Flow (NTC / Hevy / Kaia style) */
+.q-flow-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--bg);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  animation: fadeIn 0.16s ease;
+}
+
+.q-flow-header {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+.q-flow-body {
+  flex: 1;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 18px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline) transparent;
+}
+
+.q-flow-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.q-flow-footer {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hairline);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+/* Ergonomic One-Handed Steppers */
+.q-stepper-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.q-stepper-box {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.q-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.q-step-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--subtle);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  transition: background-color 0.14s ease, transform 0.1s ease;
+}
+
+.q-step-circle:hover {
+  background: var(--subtle-hover);
+}
+
+.q-step-circle:active {
+  transform: scale(0.94);
+}
+
+

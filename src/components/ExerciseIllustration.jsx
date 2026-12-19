@@ -156,11 +156,17 @@ const EXERCISE_GIFS = {
     caption: 'ثبات البلانك مع شد البطن والجلوتس',
   },
 
+  'hip-flexor': {
+    gif: 'quads/intermediate-hip-flexor-and-quad-stretch.gif',
+    thumb: 'quads/intermediate-hip-flexor-and-quad-stretch.thumb.webp',
+    caption: 'إطالة مقدمة الحوض مع عصر الجلوتس لفك أسفل الضهر',
+  },
+
   // Day 6 & Day 7 — Conditioning & Recovery
   'reverse-lunge': {
-    gif: 'glutes/forward-lunge-male.gif',
-    thumb: 'glutes/forward-lunge-male.thumb.webp',
-    caption: 'خطوة طعن متوازنة بدون خبط على الركبة',
+    gif: 'glutes/dumbbell-rear-lunge.gif',
+    thumb: 'glutes/dumbbell-rear-lunge.thumb.webp',
+    caption: 'خطوة طعن للخلف آمنة ومريحة على الركبة',
   },
   'emom-march': {
     gif: 'cardio/high-knee-against-wall.gif',
