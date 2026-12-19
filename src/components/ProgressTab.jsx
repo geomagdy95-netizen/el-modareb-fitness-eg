@@ -2,12 +2,13 @@ import React, { useRef, useState } from 'react';
 import {
   Award,
   Download,
-  PlusCircle,
+  Plus,
   Scale,
   Target,
   Trash2,
   TrendingDown,
   Upload,
+  X,
 } from 'lucide-react';
 import { MILESTONES, USER_PROFILE, WORKOUT_DAYS } from '../data/planData';
 import {
@@ -19,11 +20,11 @@ import {
 
 function WeightTrendChart({ entries }) {
   const width = 620;
-  const height = 210;
+  const height = 200;
   const padL = 42;
   const padR = 20;
   const padT = 18;
-  const padB = 34;
+  const padB = 32;
 
   const weights = entries.map((e) => e.weightKg);
   const minW = Math.min(92, ...weights) - 2;
@@ -46,11 +47,10 @@ function WeightTrendChart({ entries }) {
     <div className="chart-box">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        style={{ width: '100%', minWidth: 320, height: 'auto', display: 'block' }}
+        style={{ width: '100%', height: 'auto', display: 'block' }}
         role="img"
         aria-label="رسم بياني لتقدم الوزن"
       >
-        {/* Target weight band (94–100 kg) */}
         <rect
           x={padL}
           y={targetTopY}
@@ -71,12 +71,11 @@ function WeightTrendChart({ entries }) {
           هدف ٦ شهور (٩٤–١٠٠ كجم)
         </text>
 
-        {/* Horizontal gridlines */}
         {[112, 106, 100, 94].map((val) => {
           const y = mapY(val);
           return (
             <g key={val}>
-              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#E5E0D5" strokeDasharray="3 3" />
+              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#E8E3D9" strokeDasharray="3 3" />
               <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="#78716C" fontWeight="700">
                 {val}
               </text>
@@ -84,12 +83,10 @@ function WeightTrendChart({ entries }) {
           );
         })}
 
-        {/* Trend Line */}
         {entries.length > 1 && (
           <path d={pathD} fill="none" stroke="#0F6B56" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         )}
 
-        {/* Data points */}
         {entries.map((e, i) => {
           const cx = mapX(i);
           const cy = mapY(e.weightKg);
@@ -122,6 +119,9 @@ export default function ProgressTab({
   const weightStats = getLatestWeightStats(state.bodyEntries);
   const fileInputRef = useRef(null);
 
+  const [subTab, setSubTab] = useState('milestones'); // 'milestones' | 'history'
+  const [formOpen, setFormOpen] = useState(false);
+
   const [date, setDate] = useState(getTodayKey());
   const [weightKg, setWeightKg] = useState(String(weightStats.current));
   const [waistCm, setWaistCm] = useState('');
@@ -130,7 +130,6 @@ export default function ProgressTab({
   const [energy, setEnergy] = useState('4');
   const [notes, setNotes] = useState('');
 
-  // Collect 4 benchmark lifts
   const benchmarks = WORKOUT_DAYS.flatMap((d) => d.exercises).filter((e) => e.benchmark);
 
   const handleSubmit = (ev) => {
@@ -152,6 +151,7 @@ export default function ProgressTab({
     });
     setWaistCm('');
     setNotes('');
+    setFormOpen(false);
     onShowToast('تم تسجيل قياساتك بنجاح ✓');
   };
 
@@ -175,83 +175,60 @@ export default function ProgressTab({
     ev.target.value = '';
   };
 
-  const progressTowardGoal = Math.max(
-    0,
-    Math.min(
-      100,
-      Math.round(
-        ((USER_PROFILE.startWeightKg - weightStats.weeklyAvg) /
-          (USER_PROFILE.startWeightKg - USER_PROFILE.targetWeightMax)) *
-          100
-      )
-    )
-  );
+  const latestWaist = (() => {
+    const withWaist = [...state.bodyEntries]
+      .filter((e) => e.waistCm)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return withWaist.length > 0 ? `${withWaist[withWaist.length - 1].waistCm} سم` : 'لسه';
+  })();
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Summary Tiles */}
-      <div className="grid-4">
-        <div className="stat-tile">
-          <div className="stat-label">
-            <Scale size={15} color="#0F6B56" /> آخر وزن متسجّل
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Clean Top Weight & Chart Card */}
+      <section className="card">
+        <div className="card-header" style={{ marginBottom: 12 }}>
+          <div>
+            <h2 className="card-title">
+              <TrendingDown size={19} color="#0F6B56" /> تقدّم وزنك ومقاساتك
+            </h2>
+            <p className="card-subtitle">
+              متوسط آخر ٧ قياسات: <strong className="num">{weightStats.weeklyAvg} كجم</strong> · التغيير:{' '}
+              <strong className="num">
+                {weightStats.deltaFromStart > 0 ? '+' : ''}
+                {weightStats.deltaFromStart} كجم
+              </strong>{' '}
+              · الوسط: <strong className="num">{latestWaist}</strong>
+            </p>
           </div>
-          <div className="stat-value num">{weightStats.current} كجم</div>
-          <div className="stat-hint">البداية كانت {USER_PROFILE.startWeightKg} كجم</div>
+
+          <button
+            type="button"
+            className={`btn btn-sm ${formOpen ? 'btn-secondary' : 'btn-primary'}`}
+            onClick={() => setFormOpen((o) => !o)}
+          >
+            {formOpen ? <X size={15} /> : <Plus size={15} />}
+            {formOpen ? 'إغلاق النموذج' : 'سجّل قياس جديد'}
+          </button>
         </div>
 
-        <div className="stat-tile">
-          <div className="stat-label">
-            <TrendingDown size={15} color="#0F6B56" /> متوسط آخر ٧ قياسات
-          </div>
-          <div className="stat-value num">{weightStats.weeklyAvg} كجم</div>
-          <div className="stat-hint">ده الرقم الحقيقي بعيداً عن احتباس المية</div>
-        </div>
-
-        <div className="stat-tile">
-          <div className="stat-label">
-            <Target size={15} color="#C85A32" /> التغيير الكلي
-          </div>
-          <div className="stat-value num">
-            {weightStats.deltaFromStart > 0 ? '+' : ''}
-            {weightStats.deltaFromStart} كجم
-          </div>
-          <div className="stat-hint">تقدّم نحو ١٠٠ كجم: {progressTowardGoal}%</div>
-        </div>
-
-        <div className="stat-tile">
-          <div className="stat-label">
-            <Award size={15} color="#0F6B56" /> آخر مقاس وسط
-          </div>
-          <div className="stat-value num">
-            {(() => {
-              const withWaist = [...state.bodyEntries]
-                .filter((e) => e.waistCm)
-                .sort((a, b) => a.date.localeCompare(b.date));
-              return withWaist.length > 0 ? `${withWaist[withWaist.length - 1].waistCm} سم` : 'لسه';
-            })()}
-          </div>
-          <div className="stat-hint">قيس عند السرة مرة كل أسبوعين</div>
-        </div>
-      </div>
-
-      {/* Add Entry Form + Chart */}
-      <div className="grid-2">
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">
-                <PlusCircle size={19} color="#0F6B56" /> سجّل وزنك ومقاساتك الصبح
-              </h2>
-              <p className="card-subtitle">
-                اتوزن ٣–٤ أيام في الأسبوع الصبح (بعد الحمام وقبل الأكل والشرب)
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="grid-2" style={{ gap: 10 }}>
+        {/* Collapsible Focused Log Form */}
+        {formOpen && (
+          <form
+            onSubmit={handleSubmit}
+            style={{
+              background: '#f7f5f0',
+              border: '1px solid #e8e3d9',
+              borderRadius: 14,
+              padding: 14,
+              marginBottom: 16,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div className="grid-3" style={{ gap: 10, alignItems: 'end' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 4 }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
                   التاريخ
                 </label>
                 <input
@@ -262,7 +239,7 @@ export default function ProgressTab({
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: 4 }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
                   الوزن الصباحي (كجم) *
                 </label>
                 <input
@@ -274,9 +251,6 @@ export default function ProgressTab({
                   onChange={(e) => setWeightKg(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div className="grid-3" style={{ gap: 10, alignItems: 'end' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
                   الوسط (سم)
@@ -290,6 +264,9 @@ export default function ProgressTab({
                   onChange={(e) => setWaistCm(e.target.value)}
                 />
               </div>
+            </div>
+
+            <div className="grid-3" style={{ gap: 10, alignItems: 'end' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
                   الكتف الشمال (٠–١٠)
@@ -316,221 +293,220 @@ export default function ProgressTab({
                   onChange={(e) => setBackTightness(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div className="grid-2" style={{ gap: 10 }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  مستوى الطاقة (١–٥)
+                  الطاقة (١–٥)
                 </label>
                 <select
                   className="input-field"
                   value={energy}
                   onChange={(e) => setEnergy(e.target.value)}
                 >
-                  <option value="5">٥ — طاقة عالية جداً 🔥</option>
-                  <option value="4">٤ — نشيط ومرتاح</option>
+                  <option value="5">٥ — عالية 🔥</option>
+                  <option value="4">٤ — نشيط</option>
                   <option value="3">٣ — عادي</option>
                   <option value="2">٢ — تعبان شوية</option>
-                  <option value="1">١ — مرهق ومحتاج نوم</option>
+                  <option value="1">١ — مرهق</option>
                 </select>
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  ملاحظة سريعة (اختياري)
-                </label>
-                <input
-                  type="text"
-                  className="input-field"
-                  placeholder="مثلاً: البنطلون وسع، ضهري أريح..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ marginTop: 4 }}>
-              احفظ القياس النهاردة
-            </button>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                type="text"
+                className="input-field"
+                style={{ flex: 1, minWidth: 200 }}
+                placeholder="ملاحظة سريعة (اختياري: البنطلون وسع، ضهري أريح...)"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary">
+                احفظ القياس
+              </button>
+            </div>
           </form>
-        </section>
+        )}
 
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">منحنى الوزن نحو هدف الـ ٦ شهور</h2>
-              <p className="card-subtitle">كل ما تسجّل وزنك الصبح، الرسم هيتحدث تلقائياً</p>
-            </div>
-          </div>
-          <WeightTrendChart entries={weightStats.entries} />
-        </section>
-      </div>
-
-      {/* 4 Strength Benchmark Cards */}
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              <Award size={19} color="#C85A32" /> أرقامك في الـ ٤ تمارين القياسية للقوة
-            </h2>
-            <p className="card-subtitle">
-              تتحدث تلقائياً لما تسجّل مجموعاتك في تاب "التمرين" — أكبر دليل إن عضلاتك بتقوى
-            </p>
-          </div>
-        </div>
-
-        <div className="grid-4">
-          {benchmarks.map((ex) => {
-            const last = getExerciseLastSession(state.exerciseHistory, ex.id);
-            const maxWeight = last
-              ? Math.max(...last.sets.map((s) => Number(s.weight) || 0))
-              : null;
-            const totalReps = last
-              ? last.sets.map((s) => `${s.reps}${ex.isTimed ? 'ث' : ''}`).join(' / ')
-              : null;
-            return (
-              <div key={ex.id} className="stat-tile" style={{ background: '#f6f4ef' }}>
-                <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>{ex.nameAr}</div>
-                <div className="en-tag">{ex.nameEn}</div>
-                <div className="stat-value num" style={{ color: '#0F6B56', marginTop: 6 }}>
-                  {last ? (maxWeight ? `${maxWeight} كجم` : 'وزن جسم') : 'لسه متسجّلش'}
-                </div>
-                <div className="stat-hint">
-                  {last ? `آخر جلسة (${last.date}): ${totalReps}` : 'سجّله من تاب التمرين'}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <WeightTrendChart entries={weightStats.entries} />
       </section>
 
-      {/* 6-Month Milestones */}
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">محطات الإنجاز خلال الـ ٦ شهور</h2>
-            <p className="card-subtitle">أنت حالياً في الأسبوع {state.currentWeek} من ٢٦</p>
-          </div>
-        </div>
-        <div className="grid-3">
-          {MILESTONES.map((m) => {
-            const reached = state.currentWeek >= m.month * 4 || weightStats.weeklyAvg <= m.targetWeight;
-            return (
-              <div
-                key={m.month}
-                style={{
-                  background: reached ? '#ebf5f1' : '#f6f4ef',
-                  border: `1px solid ${reached ? '#9ed4c1' : '#e5e0d5'}`,
-                  borderRadius: 14,
-                  padding: 14,
+      {/* Clean 2-Tab Sub-Navigation */}
+      <div className="segmented" role="tablist" aria-label="أقسام التقدم">
+        <button
+          type="button"
+          className={`segmented-btn ${subTab === 'milestones' ? 'active' : ''}`}
+          onClick={() => setSubTab('milestones')}
+        >
+          <Award size={15} /> القوة ومحطات الـ ٦ شهور
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${subTab === 'history' ? 'active' : ''}`}
+          onClick={() => setSubTab('history')}
+        >
+          <Scale size={15} /> السجل والنسخ الاحتياطي
+        </button>
+      </div>
+
+      {/* Sub-Tab 1: Strength Benchmarks + 6-Month Milestones */}
+      {subTab === 'milestones' && (
+        <>
+          <section className="card">
+            <div className="card-header" style={{ marginBottom: 12 }}>
+              <div>
+                <h3 className="card-title">
+                  <Target size={18} color="#C85A32" /> أرقامك القياسية في التمارين الأساسية
+                </h3>
+                <p className="card-subtitle">تتحدث تلقائياً لما تسجّل أوزانك في تاب "التمرين"</p>
+              </div>
+            </div>
+
+            <div className="grid-4">
+              {benchmarks.map((ex) => {
+                const last = getExerciseLastSession(state.exerciseHistory, ex.id);
+                const maxWeight = last
+                  ? Math.max(...last.sets.map((s) => Number(s.weight) || 0))
+                  : null;
+                return (
+                  <div key={ex.id} className="stat-tile" style={{ background: '#f7f5f0' }}>
+                    <div style={{ fontWeight: 800, fontSize: '0.86rem' }}>{ex.nameAr}</div>
+                    <div className="stat-value num" style={{ color: '#0F6B56', marginTop: 4 }}>
+                      {last ? (maxWeight ? `${maxWeight} كجم` : 'وزن جسم') : 'لسه'}
+                    </div>
+                    <div className="stat-hint">
+                      {last ? `آخر مرة: ${last.date}` : 'سجّله من التمرين'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="card-header" style={{ marginBottom: 12 }}>
+              <h3 className="card-title">محطات الإنجاز (شهر بشهر)</h3>
+            </div>
+            <div className="grid-3">
+              {MILESTONES.map((m) => {
+                const reached = state.currentWeek >= m.month * 4 || weightStats.weeklyAvg <= m.targetWeight;
+                return (
+                  <div
+                    key={m.month}
+                    style={{
+                      background: reached ? '#edf6f2' : '#f7f5f0',
+                      border: `1px solid ${reached ? '#9ed4c1' : '#e8e3d9'}`,
+                      borderRadius: 14,
+                      padding: 14,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <strong style={{ fontSize: '0.9rem' }}>{m.title}</strong>
+                      <span className={`pill ${reached ? 'pill-green' : 'pill-neutral'}`}>
+                        {m.weightRange}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F6B56', marginBottom: 4 }}>
+                      الوسط: {m.waistDelta}
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: '#57534E' }}>{m.summary}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* Sub-Tab 2: History Table + Backup */}
+      {subTab === 'history' && (
+        <div className="grid-2">
+          <section className="card">
+            <div className="card-header" style={{ marginBottom: 10 }}>
+              <h3 className="card-title">سجل قياساتك</h3>
+            </div>
+            <div className="table-wrap">
+              <table className="clean-table">
+                <thead>
+                  <tr>
+                    <th>التاريخ</th>
+                    <th>الوزن</th>
+                    <th>الوسط</th>
+                    <th>كتف/ضهر</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...state.bodyEntries]
+                    .sort((a, b) => b.date.localeCompare(a.date))
+                    .map((e) => (
+                      <tr key={e.id}>
+                        <td className="num">{e.date}</td>
+                        <td className="num">
+                          <strong>{e.weightKg} كجم</strong>
+                        </td>
+                        <td className="num">{e.waistCm ? `${e.waistCm} سم` : '—'}</td>
+                        <td className="num">
+                          {e.shoulderPain ?? '—'} / {e.backTightness ?? '—'}
+                        </td>
+                        <td>
+                          {e.id !== 'baseline' && (
+                            <button
+                              type="button"
+                              aria-label="حذف القياس"
+                              onClick={() => onDeleteBodyEntry(e.id)}
+                              style={{ color: '#B91C1C', padding: 4 }}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="card card-tint">
+            <div className="card-header" style={{ marginBottom: 12 }}>
+              <div>
+                <h3 className="card-title">نسخة احتياطية لبياناتك</h3>
+                <p className="card-subtitle">
+                  بياناتك محفوظة تلقائياً على جهازك. نزّل نسخة احتياطية كل فترة عشان متضيعش أو تنقلها لموبايل تاني.
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  exportStateAsJson(state);
+                  onShowToast('تم تنزيل ملف النسخة الاحتياطية ✓');
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <strong style={{ fontSize: '0.94rem' }}>{m.title}</strong>
-                  <span className={`pill ${reached ? 'pill-green' : 'pill-neutral'}`}>
-                    {m.weightRange}
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0F6B56', marginBottom: 4 }}>
-                  الوسط المتوقع: {m.waistDelta}
-                </div>
-                <p style={{ margin: 0, fontSize: '0.82rem', color: '#57534E' }}>{m.summary}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                <Download size={15} /> تصدير نسخة (JSON)
+              </button>
 
-      {/* History Log Table + Backup */}
-      <div className="grid-2">
-        <section className="card">
-          <div className="card-header">
-            <h3 className="card-title">سجل قياساتك</h3>
-          </div>
-          <div className="table-wrap">
-            <table className="clean-table">
-              <thead>
-                <tr>
-                  <th>التاريخ</th>
-                  <th>الوزن</th>
-                  <th>الوسط</th>
-                  <th>الكتف/الضهر</th>
-                  <th>ملاحظة</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...state.bodyEntries]
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .map((e) => (
-                    <tr key={e.id}>
-                      <td className="num">{e.date}</td>
-                      <td className="num">
-                        <strong>{e.weightKg} كجم</strong>
-                      </td>
-                      <td className="num">{e.waistCm ? `${e.waistCm} سم` : '—'}</td>
-                      <td className="num">
-                        {e.shoulderPain ?? '—'} / {e.backTightness ?? '—'}
-                      </td>
-                      <td style={{ color: '#57534E' }}>{e.notes || '—'}</td>
-                      <td>
-                        {e.id !== 'baseline' && (
-                          <button
-                            type="button"
-                            aria-label="حذف القياس"
-                            onClick={() => onDeleteBodyEntry(e.id)}
-                            style={{ color: '#B91C1C', padding: 4 }}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="card card-tint">
-          <div className="card-header">
-            <div>
-              <h3 className="card-title">نسخة احتياطية لبياناتك (مهم لـ Cloudflare)</h3>
-              <p className="card-subtitle">
-                بياناتك محفوظة تلقائياً على جهازك ده. لو هتنقل لموبايل جديد أو عايز تحفظ نسخة كل أسبوعين، نزّل ملف النسخة الاحتياطية بضغطة واحدة.
-              </p>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={15} /> استيراد نسخة
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json"
+                style={{ display: 'none' }}
+                onChange={handleImportFile}
+              />
             </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                exportStateAsJson(state);
-                onShowToast('تم تنزيل ملف النسخة الاحتياطية ✓');
-              }}
-            >
-              <Download size={16} /> تصدير نسخة احتياطية (JSON)
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Upload size={16} /> استيراد نسخة قديمة
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json"
-              style={{ display: 'none' }}
-              onChange={handleImportFile}
-            />
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

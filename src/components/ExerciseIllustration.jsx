@@ -5,7 +5,7 @@ import React from 'react';
  * Uses Nile Emerald (#0F6B56) for body posture, Charcoal (#1C1917) for weights/floor,
  * and Terracotta (#C85A32) for motion direction arrows & key joint alignment cues.
  */
-export default function ExerciseIllustration({ type }) {
+export default function ExerciseIllustration({ type, compact = false }) {
   const strokeMain = '#0F6B56';
   const strokeDark = '#1C1917';
   const accent = '#C85A32';
@@ -395,12 +395,15 @@ export default function ExerciseIllustration({ type }) {
 
   return (
     <svg
-      viewBox="0 0 160 132"
-      width="160"
-      height="132"
+      viewBox={compact ? '12 10 136 102' : '0 0 160 132'}
       role="img"
       aria-label="رسم توضيحي لوضع التمرين الصحيح"
-      style={{ display: 'block', maxWidth: '100%' }}
+      style={{
+        display: 'block',
+        width: '100%',
+        maxWidth: compact ? 64 : 165,
+        height: 'auto',
+      }}
     >
       {renderScene()}
     </svg>

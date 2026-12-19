@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Timer } from 'lucide-react';
+import { Pause, Play, RotateCcw, Timer, X } from 'lucide-react';
 
 function playSoftChime() {
   try {
@@ -22,7 +22,13 @@ function playSoftChime() {
   }
 }
 
-export default function TimerBar({ initialSec = 60, label = 'مؤقّت الراحة والثبات', autoStartKey = 0 }) {
+export default function TimerBar({
+  initialSec = 60,
+  label = 'مؤقّت الراحة والثبات',
+  autoStartKey = 0,
+  floating = false,
+  onClose = null,
+}) {
   const [secondsLeft, setSecondsLeft] = useState(initialSec);
   const [running, setRunning] = useState(false);
   const [activeLabel, setActiveLabel] = useState(label);
@@ -62,23 +68,23 @@ export default function TimerBar({ initialSec = 60, label = 'مؤقّت الرا
   const secs = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="timer-dock" aria-label="مؤقت التمرين">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div className={`timer-dock ${floating ? 'timer-floating' : ''}`} aria-label="مؤقت التمرين">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: 11,
+            width: 36,
+            height: 36,
+            borderRadius: 10,
             background: 'rgba(142, 240, 211, 0.14)',
             display: 'grid',
             placeItems: 'center',
             color: '#8ef0d3',
           }}
         >
-          <Timer size={20} />
+          <Timer size={18} />
         </div>
         <div>
-          <div style={{ fontSize: '0.78rem', color: '#d6d3d1', fontWeight: 700 }}>{activeLabel}</div>
+          <div style={{ fontSize: '0.75rem', color: '#d6d3d1', fontWeight: 700 }}>{activeLabel}</div>
           <div className="timer-readout num">
             {mins}:{secs}
           </div>
@@ -86,19 +92,14 @@ export default function TimerBar({ initialSec = 60, label = 'مؤقّت الرا
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        {[
-          { sec: 30, text: 'ثبات ٣٠ ث' },
-          { sec: 45, text: 'راحة ٤٥ ث' },
-          { sec: 60, text: 'راحة ٦٠ ث' },
-          { sec: 90, text: 'راحة ٩٠ ث' },
-        ].map((p) => (
+        {[30, 45, 60, 90].map((sec) => (
           <button
-            key={p.sec}
+            key={sec}
             type="button"
             className="btn btn-light btn-sm"
-            onClick={() => startPreset(p.sec, p.text)}
+            onClick={() => startPreset(sec, `مؤقّت ${sec} ثانية`)}
           >
-            {p.sec} ث
+            {sec} ث
           </button>
         ))}
 
@@ -110,7 +111,7 @@ export default function TimerBar({ initialSec = 60, label = 'مؤقّت الرا
             setRunning((r) => !r);
           }}
         >
-          {running ? <Pause size={15} /> : <Play size={15} />}
+          {running ? <Pause size={14} /> : <Play size={14} />}
           {running ? 'إيقاف' : 'ابدأ'}
         </button>
 
@@ -123,8 +124,19 @@ export default function TimerBar({ initialSec = 60, label = 'مؤقّت الرا
             setSecondsLeft(initialSec);
           }}
         >
-          <RotateCcw size={15} />
+          <RotateCcw size={14} />
         </button>
+
+        {onClose && (
+          <button
+            type="button"
+            className="btn btn-light btn-sm"
+            aria-label="إغلاق المؤقت"
+            onClick={onClose}
+          >
+            <X size={14} />
+          </button>
+        )}
       </div>
     </div>
   );
