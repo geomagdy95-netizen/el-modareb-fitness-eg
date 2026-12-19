@@ -7,5 +7,12 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "qawam-db",
+      "database_id": "e5b54a3e-ac8d-4259-a095-dc0d37cc77a5"
+    }
+  ]
 }
