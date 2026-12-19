@@ -62,6 +62,33 @@ export default function App() {
   // Global slim floating timer
   const [timerState, setTimerState] = useState({ visible: false, key: 0, sec: 60, label: 'راحة' });
 
+  // Native PWA Install Prompt (Android Chrome / Edge / Desktop)
+  const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+      showToast('تم تثبيت قَوَام كتطبيق على موبايلك ✓');
+    }
+  };
+
   useEffect(() => {
     saveState(state);
   }, [state]);
@@ -226,6 +253,15 @@ export default function App() {
             <span className="q-mob-week-chip num">أسبوع {state.currentWeek}</span>
           </div>
           <div className="q-header-actions">
+            {installPrompt && (
+              <button
+                type="button"
+                className="q-pill q-pill-emerald"
+                onClick={handleInstallPwa}
+              >
+                تثبيت كتطبيق
+              </button>
+            )}
             <button
               type="button"
               className="q-icon-circle"
