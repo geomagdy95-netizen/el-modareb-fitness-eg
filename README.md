@@ -14,3 +14,7 @@ npm run dev
 - **Framework preset:** `Vite`
 - **Build command:** `npm run build`
 - **Build output directory:** `dist`
+
+## Credits
+- Exercise illustrations by [RepDB](https://repdb.co) (`RepDB/exercise-dataset`).
+

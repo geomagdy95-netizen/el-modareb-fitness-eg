@@ -138,8 +138,8 @@ export default function CoachSheet({
             {EMERGENCY_BACK_ROUTINE.map((step, i) => (
               <div key={step.id} className="q-list-row" style={{ alignItems: 'flex-start' }}>
                 <div style={{ display: 'flex', gap: 12, flex: 1 }}>
-                  <div className="q-ex-thumb" style={{ width: 58, height: 52 }}>
-                    <ExerciseIllustration type={step.illustration} animated />
+                  <div className="q-ex-thumb" style={{ width: 60, height: 60 }}>
+                    <ExerciseIllustration type={step.illustration} compact />
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
@@ -321,6 +321,13 @@ export default function CoachSheet({
                 onChange={handleImport}
               />
             </div>
+
+            <p className="q-quiet" style={{ fontSize: '0.73rem', paddingTop: 4 }}>
+              الرسومات التوضيحية للتمارين من مكتبة{' '}
+              <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">
+                RepDB (repdb.co)
+              </a>
+            </p>
           </div>
         )}
       </div>
