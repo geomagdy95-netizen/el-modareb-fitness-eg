@@ -370,20 +370,56 @@ export function evaluateRecipeStock(recipeId, planId, pantry = {}) {
 }
 
 /**
+ * Returns combined stock usage for a recipe across all members in a household
+ * (e.g. standard 250g + light 160g = 410g chicken breast for a 2-person family).
+ */
+export function getCombinedFamilyUsage(recipeId, householdMembers = []) {
+  if (!Array.isArray(householdMembers) || householdMembers.length <= 1) return null;
+  const totals = {};
+  householdMembers.forEach((member) => {
+    const usage = getRecipeStockUsage(recipeId, member.planId || 'male_main');
+    usage.forEach((u) => {
+      totals[u.itemId] = Number(((totals[u.itemId] || 0) + u.qty).toFixed(2));
+    });
+  });
+  return Object.entries(totals)
+    .map(([itemId, qty]) => {
+      const meta = PANTRY_MAP[itemId];
+      if (!meta) return null;
+      return { itemId, name: meta.name, unit: meta.unit, qty, category: meta.category };
+    })
+    .filter(Boolean);
+}
+
+/**
  * Aggregates all ingredients needed across a list of dateKeys' selected meals,
  * subtracting current kitchen stock to produce smart missing shopping quantities.
+ * When householdMembers has >1 members and sharedMealsByDate is provided,
+ * sums exact portions for EVERY member in the family!
  */
-export function calculateMissingForDates(dateKeys, dailyLogs, planId, pantry = {}) {
+export function calculateMissingForDates(
+  dateKeys,
+  dailyLogs,
+  planId,
+  pantry = {},
+  householdMembers = null,
+  sharedMealsByDate = null
+) {
   const needed = {};
+  const isFamily = Array.isArray(householdMembers) && householdMembers.length > 1;
+  const memberPlans = isFamily ? householdMembers.map((m) => m.planId || 'male_main') : [planId];
+
   dateKeys.forEach((dk) => {
     const log = dailyLogs?.[dk];
-    const selected = log?.mealsSelected || {};
+    const selected = sharedMealsByDate?.[dk] || log?.mealsSelected || {};
     const deducted = log?.deductedSlots || {};
     Object.entries(selected).forEach(([slotId, recipeId]) => {
-      if (deducted[slotId]) return; // Already cooked & deducted
-      const usage = getRecipeStockUsage(recipeId, planId);
-      usage.forEach((u) => {
-        needed[u.itemId] = Number(((needed[u.itemId] || 0) + u.qty).toFixed(2));
+      if (!isFamily && deducted[slotId]) return;
+      memberPlans.forEach((mPlan) => {
+        const usage = getRecipeStockUsage(recipeId, mPlan);
+        usage.forEach((u) => {
+          needed[u.itemId] = Number(((needed[u.itemId] || 0) + u.qty).toFixed(2));
+        });
       });
     });
   });

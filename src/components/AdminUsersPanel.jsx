@@ -1,33 +1,52 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, Plus, Trash2, Users } from 'lucide-react';
+import { Eye, Home, Plus, Trash2, Users } from 'lucide-react';
 import { PLAN_LIST } from '../data/plansRegistry';
 import {
+  adminCreateHousehold,
   adminCreateUser,
+  adminDeleteHousehold,
   adminDeleteUser,
+  adminListHouseholds,
   adminListUsers,
   adminUpdateUser,
 } from '../utils/api';
 
 export default function AdminUsersPanel({
   currentUser,
+  currentState,
   previewPlanId,
   onChangePreviewPlan,
+  onHouseholdChanged,
   onShowToast,
 }) {
   const [users, setUsers] = useState([]);
+  const [households, setHouseholds] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Create Family Form
+  const [familyName, setFamilyName] = useState('عيلة البيت');
+  const [busyFamily, setBusyFamily] = useState(false);
+
+  // Create User Form
   const [name, setName] = useState('ضحى');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [planId, setPlanId] = useState('doha_postpartum');
+  const [userHouseholdId, setUserHouseholdId] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const loadUsers = async () => {
+  const loadAll = async () => {
     setLoading(true);
     try {
-      const res = await adminListUsers();
-      if (res.ok && Array.isArray(res.data?.users)) {
-        setUsers(res.data.users);
+      const [uRes, hRes] = await Promise.all([adminListUsers(), adminListHouseholds()]);
+      if (uRes.ok && Array.isArray(uRes.data?.users)) {
+        setUsers(uRes.data.users);
+      }
+      if (hRes.ok && Array.isArray(hRes.data?.households)) {
+        setHouseholds(hRes.data.households);
+        if (hRes.data.households.length > 0 && !userHouseholdId) {
+          setUserHouseholdId(hRes.data.households[0].id);
+        }
       }
     } finally {
       setLoading(false);
@@ -35,14 +54,67 @@ export default function AdminUsersPanel({
   };
 
   useEffect(() => {
-    loadUsers();
+    loadAll();
   }, []);
 
-  const handleCreate = async (e) => {
+  const handleCreateFamily = async (e) => {
+    e.preventDefault();
+    if (!familyName.trim()) return;
+    setBusyFamily(true);
+    try {
+      // Automatically link all currently unlinked users when creating the first family
+      const unlinkedIds = users.filter((u) => !u.householdId).map((u) => u.id);
+      const initialMeals = {};
+      Object.entries(currentState?.dailyLogs || {}).forEach(([dk, log]) => {
+        if (log?.mealsSelected && Object.keys(log.mealsSelected).length > 0) {
+          initialMeals[dk] = log.mealsSelected;
+        }
+      });
+      const res = await adminCreateHousehold({
+        name: familyName.trim(),
+        memberIds: unlinkedIds,
+        initialState: {
+          pantry: currentState?.pantry || {},
+          shoppingList: currentState?.shoppingList || {},
+          sharedMealsByDate: initialMeals,
+        },
+      });
+      if (!res.ok) {
+        onShowToast(res.data?.error || 'تعذر إنشاء العائلة');
+        return;
+      }
+      setFamilyName('');
+      onShowToast('تم إنشاء العائلة وربط الحسابات بمطبخ ووجبات مشتركة ✓');
+      await loadAll();
+      if (onHouseholdChanged) onHouseholdChanged();
+    } finally {
+      setBusyFamily(false);
+    }
+  };
+
+  const handleDeleteFamily = async (hId, hName) => {
+    const res = await adminDeleteHousehold(hId);
+    if (res.ok) {
+      onShowToast(`تم فك ربط عائلة ${hName}`);
+      await loadAll();
+      if (onHouseholdChanged) onHouseholdChanged();
+    } else {
+      onShowToast(res.data?.error || 'تعذر حذف العائلة');
+    }
+  };
+
+  const handleCreateUser = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await adminCreateUser({ name, email, password, planId, role: 'user' });
+      const res = await adminCreateUser({
+        name,
+        email,
+        password,
+        planId,
+        householdId: userHouseholdId || null,
+        role: 'user',
+      });
       if (!res.ok) {
         onShowToast(res.data?.error || 'تعذر إنشاء الحساب');
         return;
@@ -50,8 +122,9 @@ export default function AdminUsersPanel({
       setName('');
       setEmail('');
       setPassword('');
-      onShowToast('تم إنشاء الحساب وربطه بالخطة ✓');
-      await loadUsers();
+      onShowToast('تم إنشاء الحساب وربطه بنجاح ✓');
+      await loadAll();
+      if (onHouseholdChanged) onHouseholdChanged();
     } finally {
       setBusy(false);
     }
@@ -62,6 +135,21 @@ export default function AdminUsersPanel({
     if (res.ok) {
       setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, planId: nextPlan } : u)));
       onShowToast('تم تحديث خطة المستخدم ✓');
+      if (onHouseholdChanged) onHouseholdChanged();
+    } else {
+      onShowToast(res.data?.error || 'تعذر التحديث');
+    }
+  };
+
+  const handleHouseholdAssign = async (userId, nextHouseholdId) => {
+    const cleanId = nextHouseholdId || null;
+    const res = await adminUpdateUser(userId, { householdId: cleanId });
+    if (res.ok) {
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, householdId: cleanId } : u))
+      );
+      onShowToast(cleanId ? 'تم ربط الحساب بالعائلة ✓' : 'تم فصل الحساب كمستقل ✓');
+      if (onHouseholdChanged) onHouseholdChanged();
     } else {
       onShowToast(res.data?.error || 'تعذر التحديث');
     }
@@ -72,6 +160,7 @@ export default function AdminUsersPanel({
     if (res.ok) {
       setUsers((prev) => prev.filter((u) => u.id !== userId));
       onShowToast(`تم حذف حساب ${userName}`);
+      if (onHouseholdChanged) onHouseholdChanged();
     } else {
       onShowToast(res.data?.error || 'تعذر الحذف');
     }
@@ -79,6 +168,61 @@ export default function AdminUsersPanel({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Shared Family Households Section */}
+      <div className="q-card q-card-tight" style={{ background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.88rem' }}>
+          <Home size={15} color="var(--emerald)" />
+          <span>ربط العائلة (مطبخ ووجبات ومخزون مشترك)</span>
+        </div>
+        <p className="q-quiet" style={{ lineHeight: 1.55 }}>
+          الحسابات المربوطة في نفس العائلة بتشارك نفس <strong>الوجبات اليومية، قائمة المشتريات، ورصيد المطبخ</strong> — وكل فرد بيشوف كميته وسعراته وتدريبه الخاص بيه.
+        </p>
+
+        {households.length > 0 && (
+          <div className="q-list">
+            {households.map((h) => {
+              const members = users.filter((u) => u.householdId === h.id);
+              return (
+                <div key={h.id} className="q-list-row" style={{ gap: 8 }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{h.name}</div>
+                    <div className="q-quiet" style={{ fontSize: '0.75rem' }}>
+                      {members.length > 0
+                        ? `الأعضاء (${members.length}): ${members.map((m) => m.name).join(' · ')}`
+                        : 'لا يوجد أعضاء مربوطين بعد'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="q-btn q-btn-ghost q-btn-sm"
+                    style={{ color: 'var(--red)' }}
+                    aria-label={`فك ربط ${h.name}`}
+                    onClick={() => handleDeleteFamily(h.id, h.name)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <form onSubmit={handleCreateFamily} style={{ display: 'flex', gap: 8 }}>
+          <input
+            type="text"
+            className="q-input"
+            style={{ flex: 1 }}
+            placeholder="اسم العائلة (مثلاً: عيلة البيت)"
+            value={familyName}
+            onChange={(e) => setFamilyName(e.target.value)}
+            required
+          />
+          <button type="submit" className="q-btn q-btn-emerald q-btn-sm" disabled={busyFamily}>
+            <Plus size={13} /> {busyFamily ? '...' : 'إنشاء وربط'}
+          </button>
+        </form>
+      </div>
+
       {/* Admin Live Plan Preview Switcher */}
       <div className="q-card q-card-tight" style={{ background: 'var(--bg)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>
@@ -99,16 +243,13 @@ export default function AdminUsersPanel({
             </option>
           ))}
         </select>
-        <p className="q-quiet" style={{ marginTop: 6 }}>
-          تقدر تراجع خطة ضحى بالكامل من هنا بدون تسجيل خروج، وبعدين ترجع لخطتك في أي وقت.
-        </p>
       </div>
 
       {/* Invite / Create User Form */}
       <form
         className="q-card q-card-tight"
         style={{ background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 10 }}
-        onSubmit={handleCreate}
+        onSubmit={handleCreateUser}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.88rem' }}>
           <Plus size={15} color="var(--emerald)" />
@@ -142,24 +283,34 @@ export default function AdminUsersPanel({
           onChange={(e) => setPassword(e.target.value)}
           required
         />
-        <select
-          className="q-input"
-          value={planId}
-          onChange={(e) => setPlanId(e.target.value)}
-        >
+        <select className="q-input" value={planId} onChange={(e) => setPlanId(e.target.value)}>
           {PLAN_LIST.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
             </option>
           ))}
         </select>
+        {households.length > 0 && (
+          <select
+            className="q-input"
+            value={userHouseholdId}
+            onChange={(e) => setUserHouseholdId(e.target.value)}
+          >
+            <option value="">حساب مستقل (بدون ربط عائلي)</option>
+            {households.map((h) => (
+              <option key={h.id} value={h.id}>
+                ربط مع عائلة: {h.name}
+              </option>
+            ))}
+          </select>
+        )}
 
         <button type="submit" className="q-btn q-btn-primary q-btn-full" disabled={busy}>
           {busy ? 'جاري الإنشاء...' : 'إنشاء الحساب وربط الخطة'}
         </button>
       </form>
 
-      {/* Invited Users List */}
+      {/* Invited Users List with Plan & Family Assignment */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.88rem' }}>
           <Users size={15} />
@@ -203,18 +354,36 @@ export default function AdminUsersPanel({
                   )}
                 </div>
 
-                <select
-                  className="q-input"
-                  style={{ padding: '7px 10px', fontSize: '0.8rem' }}
-                  value={u.planId}
-                  onChange={(e) => handlePlanChange(u.id, e.target.value)}
-                >
-                  {PLAN_LIST.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.shortLabel}
-                    </option>
-                  ))}
-                </select>
+                <div className={households.length > 0 ? 'q-grid-2' : ''}>
+                  <select
+                    className="q-input"
+                    style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                    value={u.planId}
+                    onChange={(e) => handlePlanChange(u.id, e.target.value)}
+                  >
+                    {PLAN_LIST.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+
+                  {households.length > 0 && (
+                    <select
+                      className="q-input"
+                      style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                      value={u.householdId || ''}
+                      onChange={(e) => handleHouseholdAssign(u.id, e.target.value)}
+                    >
+                      <option value="">مستقل (بدون عائلة)</option>
+                      {households.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          عائلة: {h.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
               </div>
             ))}
           </div>

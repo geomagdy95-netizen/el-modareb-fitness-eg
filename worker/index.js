@@ -1,6 +1,7 @@
 /**
  * Qawam (قَوَام) — Cloudflare Worker Backend
- * Invite-Only PBKDF2 Authentication + HttpOnly Sessions + D1 Cloud Sync + Admin User Management
+ * Invite-Only PBKDF2 Authentication + HttpOnly Sessions + D1 Cloud Sync
+ * + Shared Family Households (shared meals, pantry stock, and shopping list) + Admin Management
  */
 
 const SESSION_COOKIE = 'qawam_session';
@@ -123,12 +124,20 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   await env.DB.batch([
     env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS households (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    ),
+    env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
         email TEXT UNIQUE NOT NULL,
         name TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'user',
         plan_id TEXT NOT NULL DEFAULT 'male_main',
+        household_id TEXT,
         password_hash TEXT NOT NULL,
         created_at TEXT NOT NULL
       )`
@@ -149,7 +158,21 @@ async function ensureSchema(env) {
         updated_at TEXT NOT NULL
       )`
     ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS household_states (
+        household_id TEXT PRIMARY KEY,
+        state_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    ),
   ]);
+
+  // Safe migration for pre-existing users tables without household_id
+  try {
+    await env.DB.prepare('ALTER TABLE users ADD COLUMN household_id TEXT').run();
+  } catch {
+    // Column already exists
+  }
 
   // Optional auto-seed of first Admin via Cloudflare Environment Secrets
   const countRow = await env.DB.prepare('SELECT COUNT(*) as cnt FROM users').first();
@@ -158,13 +181,31 @@ async function ensureSchema(env) {
     const name = String(env.ADMIN_NAME || 'المدير').trim();
     const pwHash = await hashPassword(String(env.ADMIN_PASSWORD));
     await env.DB.prepare(
-      'INSERT OR IGNORE INTO users (id, email, name, role, plan_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR IGNORE INTO users (id, email, name, role, plan_id, household_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     )
-      .bind('admin', email, name, 'admin', 'male_main', pwHash, new Date().toISOString())
+      .bind('admin', email, name, 'admin', 'male_main', null, pwHash, new Date().toISOString())
       .run();
   }
 
   schemaReady = true;
+}
+
+async function getHouseholdSummary(householdId, env) {
+  if (!householdId) return null;
+  const h = await env.DB.prepare('SELECT id, name FROM households WHERE id = ?')
+    .bind(householdId)
+    .first();
+  if (!h) return null;
+  const { results } = await env.DB.prepare(
+    'SELECT id, name, plan_id as planId FROM users WHERE household_id = ? ORDER BY created_at ASC'
+  )
+    .bind(householdId)
+    .all();
+  return {
+    id: h.id,
+    name: h.name,
+    members: results || [],
+  };
 }
 
 async function getAuthenticatedUser(request, env) {
@@ -175,7 +216,7 @@ async function getAuthenticatedUser(request, env) {
   const tokenHash = await sha256Hex(rawToken);
   const now = Math.floor(Date.now() / 1000);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.role, u.plan_id, s.expires_at
+    `SELECT u.id, u.email, u.name, u.role, u.plan_id, u.household_id, s.expires_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?`
@@ -195,6 +236,7 @@ async function getAuthenticatedUser(request, env) {
     name: row.name,
     role: row.role,
     planId: row.plan_id,
+    householdId: row.household_id || null,
     tokenHash,
   };
 }
@@ -241,10 +283,11 @@ async function handleApi(request, env) {
 
   await ensureSchema(env);
 
-  // 1. GET /api/auth/me — Check current session or first-time setup state
+  // 1. GET /api/auth/me
   if (path === '/api/auth/me' && method === 'GET') {
     const user = await getAuthenticatedUser(request, env);
     if (user) {
+      const household = await getHouseholdSummary(user.householdId, env);
       return json({
         configured: true,
         authenticated: true,
@@ -255,6 +298,8 @@ async function handleApi(request, env) {
           name: user.name,
           role: user.role,
           planId: user.planId,
+          householdId: household ? household.id : null,
+          household,
         },
       });
     }
@@ -267,7 +312,7 @@ async function handleApi(request, env) {
     });
   }
 
-  // 2. POST /api/auth/setup — One-time creation of first Admin account (locked forever once 1 user exists)
+  // 2. POST /api/auth/setup
   if (path === '/api/auth/setup' && method === 'POST') {
     const countRow = await env.DB.prepare('SELECT COUNT(*) as cnt FROM users').first();
     if ((countRow?.cnt || 0) > 0) {
@@ -288,23 +333,23 @@ async function handleApi(request, env) {
     const pwHash = await hashPassword(password);
     const userId = 'admin';
     await env.DB.prepare(
-      'INSERT INTO users (id, email, name, role, plan_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO users (id, email, name, role, plan_id, household_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     )
-      .bind(userId, email, name, 'admin', 'male_main', pwHash, new Date().toISOString())
+      .bind(userId, email, name, 'admin', 'male_main', null, pwHash, new Date().toISOString())
       .run();
 
     const setCookie = await createSessionForUser(userId, env, isHttps);
     return json(
       {
         authenticated: true,
-        user: { id: userId, email, name, role: 'admin', planId: 'male_main' },
+        user: { id: userId, email, name, role: 'admin', planId: 'male_main', householdId: null, household: null },
       },
       201,
       { 'Set-Cookie': setCookie }
     );
   }
 
-  // 3. POST /api/auth/login — Invite-Only Sign In
+  // 3. POST /api/auth/login
   if (path === '/api/auth/login' && method === 'POST') {
     const body = await readJsonBody(request);
     const email = String(body?.email || '').trim().toLowerCase();
@@ -315,7 +360,7 @@ async function handleApi(request, env) {
     }
 
     const row = await env.DB.prepare(
-      'SELECT id, email, name, role, plan_id, password_hash FROM users WHERE email = ?'
+      'SELECT id, email, name, role, plan_id, household_id, password_hash FROM users WHERE email = ?'
     )
       .bind(email)
       .first();
@@ -325,6 +370,7 @@ async function handleApi(request, env) {
     }
 
     const setCookie = await createSessionForUser(row.id, env, isHttps);
+    const household = await getHouseholdSummary(row.household_id, env);
     return json(
       {
         authenticated: true,
@@ -334,6 +380,8 @@ async function handleApi(request, env) {
           name: row.name,
           role: row.role,
           planId: row.plan_id,
+          householdId: household ? household.id : null,
+          household,
         },
       },
       200,
@@ -341,7 +389,7 @@ async function handleApi(request, env) {
     );
   }
 
-  // 4. POST /api/auth/logout — Clear current session
+  // 4. POST /api/auth/logout
   if (path === '/api/auth/logout' && method === 'POST') {
     const user = await getAuthenticatedUser(request, env);
     if (user?.tokenHash) {
@@ -356,13 +404,13 @@ async function handleApi(request, env) {
     );
   }
 
-  // --- All routes below require an authenticated session ---
+  // --- Authenticated routes ---
   const user = await getAuthenticatedUser(request, env);
   if (!user) {
     return json({ error: 'غير مصرح — سجل دخولك أولاً.' }, 401);
   }
 
-  // 5. GET /api/state — Fetch user's synced cloud state
+  // 5. GET /api/state — Personal user state
   if (path === '/api/state' && method === 'GET') {
     const row = await env.DB.prepare(
       'SELECT state_json, updated_at FROM user_states WHERE user_id = ?'
@@ -370,9 +418,7 @@ async function handleApi(request, env) {
       .bind(user.id)
       .first();
 
-    if (!row) {
-      return json({ state: null, updatedAt: null });
-    }
+    if (!row) return json({ state: null, updatedAt: null });
     try {
       return json({ state: JSON.parse(row.state_json), updatedAt: row.updated_at });
     } catch {
@@ -380,7 +426,7 @@ async function handleApi(request, env) {
     }
   }
 
-  // 6. PUT /api/state — Save user's synced cloud state
+  // 6. PUT /api/state — Save personal user state
   if (path === '/api/state' && method === 'PUT') {
     const body = await readJsonBody(request);
     if (!body || typeof body.state !== 'object' || body.state === null) {
@@ -402,42 +448,141 @@ async function handleApi(request, env) {
     return json({ ok: true, updatedAt: now });
   }
 
-  // 7. POST /api/auth/password — Change own password
-  if (path === '/api/auth/password' && method === 'POST') {
-    const body = await readJsonBody(request);
-    const currentPassword = String(body?.currentPassword || '');
-    const newPassword = String(body?.newPassword || '');
-    if (newPassword.length < 6) {
-      return json({ error: 'كلمة السر الجديدة لازم تكون ٦ حروف على الأقل.' }, 400);
+  // 7. GET /api/household/state — Shared family pantry, shopping list & family meals
+  if (path === '/api/household/state' && method === 'GET') {
+    if (!user.householdId) {
+      return json({ household: null, state: null, updatedAt: null });
     }
-    const row = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?')
-      .bind(user.id)
+    const household = await getHouseholdSummary(user.householdId, env);
+    if (!household) {
+      return json({ household: null, state: null, updatedAt: null });
+    }
+    const row = await env.DB.prepare(
+      'SELECT state_json, updated_at FROM household_states WHERE household_id = ?'
+    )
+      .bind(user.householdId)
       .first();
-    if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
-      return json({ error: 'كلمة السر الحالية غير صحيحة.' }, 401);
+
+    let parsed = { pantry: {}, shoppingList: {}, sharedMealsByDate: {} };
+    if (row?.state_json) {
+      try {
+        const raw = JSON.parse(row.state_json);
+        parsed = {
+          pantry: raw.pantry || {},
+          shoppingList: raw.shoppingList || {},
+          sharedMealsByDate: raw.sharedMealsByDate || {},
+        };
+      } catch {
+        // fallback empty
+      }
     }
-    const newHash = await hashPassword(newPassword);
-    await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
-      .bind(newHash, user.id)
-      .run();
-    return json({ ok: true });
+    return json({ household, state: parsed, updatedAt: row?.updated_at || null });
   }
 
-  // --- Admin-only Invite Management ---
+  // 8. PUT /api/household/state — Update shared family pantry, shopping list & family meals
+  if (path === '/api/household/state' && method === 'PUT') {
+    if (!user.householdId) {
+      return json({ error: 'حسابك مش مربوط بعائلة حالياً.' }, 400);
+    }
+    const body = await readJsonBody(request);
+    if (!body || typeof body.state !== 'object' || body.state === null) {
+      return json({ error: 'بيانات العيلة غير صالحة.' }, 400);
+    }
+    const cleanState = {
+      pantry: body.state.pantry && typeof body.state.pantry === 'object' ? body.state.pantry : {},
+      shoppingList:
+        body.state.shoppingList && typeof body.state.shoppingList === 'object'
+          ? body.state.shoppingList
+          : {},
+      sharedMealsByDate:
+        body.state.sharedMealsByDate && typeof body.state.sharedMealsByDate === 'object'
+          ? body.state.sharedMealsByDate
+          : {},
+    };
+    const serialized = JSON.stringify(cleanState);
+    if (serialized.length > 512000) {
+      return json({ error: 'حجم بيانات العيلة أكبر من الحد المسموح.' }, 413);
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO household_states (household_id, state_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(household_id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+    )
+      .bind(user.householdId, serialized, now)
+      .run();
+
+    return json({ ok: true, updatedAt: now });
+  }
+
+  // --- Admin-only Invite & Household Family Management ---
   if (path.startsWith('/api/admin/')) {
     if (user.role !== 'admin') {
       return json({ error: 'صلاحية المدير مطلوبة.' }, 403);
     }
 
+    // GET /api/admin/households
+    if (path === '/api/admin/households' && method === 'GET') {
+      const { results } = await env.DB.prepare(
+        'SELECT id, name, created_at as createdAt FROM households ORDER BY created_at ASC'
+      ).all();
+      return json({ households: results || [] });
+    }
+
+    // POST /api/admin/households — Create family household (optionally linking memberIds immediately)
+    if (path === '/api/admin/households' && method === 'POST') {
+      const body = await readJsonBody(request);
+      const name = String(body?.name || '').trim();
+      if (!name) {
+        return json({ error: 'اكتب اسم العائلة (مثلاً: عيلة البيت).' }, 400);
+      }
+      const id = `fam_${crypto.randomUUID().slice(0, 10)}`;
+      const now = new Date().toISOString();
+      await env.DB.prepare('INSERT INTO households (id, name, created_at) VALUES (?, ?, ?)')
+        .bind(id, name, now)
+        .run();
+
+      const memberIds = Array.isArray(body?.memberIds) ? body.memberIds : [];
+      for (const uid of memberIds) {
+        await env.DB.prepare('UPDATE users SET household_id = ? WHERE id = ?')
+          .bind(id, String(uid))
+          .run();
+      }
+
+      // Seed initial household_state from creator's personal pantry/shopping if present
+      const seedState = body?.initialState && typeof body.initialState === 'object'
+        ? body.initialState
+        : { pantry: {}, shoppingList: {}, sharedMealsByDate: {} };
+      await env.DB.prepare(
+        'INSERT OR IGNORE INTO household_states (household_id, state_json, updated_at) VALUES (?, ?, ?)'
+      )
+        .bind(id, JSON.stringify(seedState), now)
+        .run();
+
+      return json({ household: { id, name, createdAt: now } }, 201);
+    }
+
+    // DELETE /api/admin/households/:id
+    const matchHousehold = path.match(/^\/api\/admin\/households\/([^/]+)$/);
+    if (matchHousehold && method === 'DELETE') {
+      const targetHId = decodeURIComponent(matchHousehold[1]);
+      await env.DB.batch([
+        env.DB.prepare('UPDATE users SET household_id = NULL WHERE household_id = ?').bind(targetHId),
+        env.DB.prepare('DELETE FROM household_states WHERE household_id = ?').bind(targetHId),
+        env.DB.prepare('DELETE FROM households WHERE id = ?').bind(targetHId),
+      ]);
+      return json({ ok: true });
+    }
+
     // GET /api/admin/users
     if (path === '/api/admin/users' && method === 'GET') {
       const { results } = await env.DB.prepare(
-        'SELECT id, email, name, role, plan_id as planId, created_at as createdAt FROM users ORDER BY created_at ASC'
+        'SELECT id, email, name, role, plan_id as planId, household_id as householdId, created_at as createdAt FROM users ORDER BY created_at ASC'
       ).all();
       return json({ users: results || [] });
     }
 
-    // POST /api/admin/users — Invite/Create a new user with assigned plan
+    // POST /api/admin/users
     if (path === '/api/admin/users' && method === 'POST') {
       const body = await readJsonBody(request);
       const email = String(body?.email || '').trim().toLowerCase();
@@ -445,6 +590,7 @@ async function handleApi(request, env) {
       const password = String(body?.password || '');
       const planId = ALLOWED_PLANS.has(body?.planId) ? body.planId : 'male_main';
       const role = body?.role === 'admin' ? 'admin' : 'user';
+      const householdId = body?.householdId ? String(body.householdId).trim() : null;
 
       if (!email || !email.includes('@')) {
         return json({ error: 'اكتب إيميل صحيح.' }, 400);
@@ -467,25 +613,25 @@ async function handleApi(request, env) {
       const pwHash = await hashPassword(password);
       const now = new Date().toISOString();
       await env.DB.prepare(
-        'INSERT INTO users (id, email, name, role, plan_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO users (id, email, name, role, plan_id, household_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
-        .bind(id, email, name, role, planId, pwHash, now)
+        .bind(id, email, name, role, planId, householdId, pwHash, now)
         .run();
 
       return json(
         {
-          user: { id, email, name, role, planId, createdAt: now },
+          user: { id, email, name, role, planId, householdId, createdAt: now },
         },
         201
       );
     }
 
-    // PATCH /api/admin/users/:id — Update user's plan, name, or reset password
+    // PATCH /api/admin/users/:id — Update user's plan, name, householdId, or password
     const matchUser = path.match(/^\/api\/admin\/users\/([^/]+)$/);
     if (matchUser && method === 'PATCH') {
       const targetId = decodeURIComponent(matchUser[1]);
       const body = await readJsonBody(request);
-      const target = await env.DB.prepare('SELECT id, name, plan_id FROM users WHERE id = ?')
+      const target = await env.DB.prepare('SELECT id, name, plan_id, household_id FROM users WHERE id = ?')
         .bind(targetId)
         .first();
       if (!target) {
@@ -494,9 +640,13 @@ async function handleApi(request, env) {
 
       const nextName = body?.name ? String(body.name).trim() : target.name;
       const nextPlan = ALLOWED_PLANS.has(body?.planId) ? body.planId : target.plan_id;
+      const nextHousehold =
+        body && Object.prototype.hasOwnProperty.call(body, 'householdId')
+          ? body.householdId || null
+          : target.household_id;
 
-      await env.DB.prepare('UPDATE users SET name = ?, plan_id = ? WHERE id = ?')
-        .bind(nextName, nextPlan, targetId)
+      await env.DB.prepare('UPDATE users SET name = ?, plan_id = ?, household_id = ? WHERE id = ?')
+        .bind(nextName, nextPlan, nextHousehold, targetId)
         .run();
 
       if (body?.password && String(body.password).length >= 6) {
@@ -509,7 +659,7 @@ async function handleApi(request, env) {
       return json({ ok: true });
     }
 
-    // DELETE /api/admin/users/:id — Remove invited user (cannot delete self)
+    // DELETE /api/admin/users/:id
     if (matchUser && method === 'DELETE') {
       const targetId = decodeURIComponent(matchUser[1]);
       if (targetId === user.id) {
@@ -541,7 +691,6 @@ export default {
       }
     }
 
-    // Serve static SPA assets from Cloudflare Static Assets binding
     return env.ASSETS.fetch(request);
   },
 };

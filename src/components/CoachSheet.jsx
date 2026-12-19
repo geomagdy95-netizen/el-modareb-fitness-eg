@@ -21,6 +21,7 @@ export default function CoachSheet({
   currentUser,
   previewPlanId,
   onChangePreviewPlan,
+  onHouseholdChanged,
   onLogout,
   onClose,
   onToggleTheme,
@@ -398,12 +399,14 @@ export default function CoachSheet({
           </div>
         )}
 
-        {/* Section 4: Admin Invite & Plan Management */}
+        {/* Section 4: Admin Invite & Family Management */}
         {section === 'users' && currentUser?.role === 'admin' && (
           <AdminUsersPanel
             currentUser={currentUser}
+            currentState={state}
             previewPlanId={previewPlanId}
             onChangePreviewPlan={onChangePreviewPlan}
+            onHouseholdChanged={onHouseholdChanged}
             onShowToast={onShowToast}
           />
         )}

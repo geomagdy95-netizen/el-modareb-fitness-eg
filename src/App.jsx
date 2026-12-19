@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck,
   Dumbbell,
@@ -17,7 +17,14 @@ import {
   normalizeState,
   saveState,
 } from './utils/storage';
-import { fetchCloudState, fetchMe, logout, saveCloudState } from './utils/api';
+import {
+  fetchCloudState,
+  fetchHouseholdState,
+  fetchMe,
+  logout,
+  saveCloudState,
+  saveHouseholdState,
+} from './utils/api';
 import { getPlanById, PlanProvider } from './data/plansRegistry';
 import { getRecipeStockUsage } from './data/pantryCatalog';
 import AuthGate from './components/AuthGate';
@@ -48,7 +55,7 @@ function QawamLogoMark() {
   );
 }
 
-function AuthenticatedApp({ currentUser, onLogout }) {
+function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   const [previewPlanId, setPreviewPlanId] = useState(null);
   const effectivePlanId =
     currentUser?.role === 'admin' && previewPlanId ? previewPlanId : currentUser?.planId || 'male_main';
@@ -56,27 +63,30 @@ function AuthenticatedApp({ currentUser, onLogout }) {
 
   const [state, setState] = useState(() => loadState(currentUser.id, plan.USER_PROFILE));
   const [cloudReady, setCloudReady] = useState(false);
+
+  // Shared Family Household state (when currentUser.householdId is set)
+  const [household, setHousehold] = useState(currentUser.household || null);
+  const [householdState, setHouseholdState] = useState(null); // { pantry, shoppingList, sharedMealsByDate }
+  const householdReadyRef = useRef(false);
+  const householdSyncTimerRef = useRef(null);
+
   const [activeTab, setActiveTab] = useState('today');
   const [selectedDay, setSelectedDay] = useState(() => getSuggestedDayNumber());
   const [toast, setToast] = useState('');
 
-  // Slide-over Coach/Joints/Settings/Admin Sheet
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
   const [coachSection, setCoachSection] = useState('back');
-
-  // Full-screen Guided Session Flow ('workout' | 'back')
   const [sessionFlow, setSessionFlow] = useState({ open: false, mode: 'workout', dayNumber: 1, phaseId: 1 });
-
-  // 15-Second Morning Check-In Guided Flow
   const [morningFlowOpen, setMorningFlowOpen] = useState(false);
-
-  // Global slim floating timer
   const [timerState, setTimerState] = useState({ visible: false, key: 0, sec: 60, label: 'راحة' });
-
-  // Native PWA Install Prompt (Android Chrome / Edge / Desktop)
   const [installPrompt, setInstallPrompt] = useState(null);
+
   const syncTimerRef = useRef(null);
   const skipNextCloudSave = useRef(true);
+
+  useEffect(() => {
+    setHousehold(currentUser.household || null);
+  }, [currentUser.household]);
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
@@ -92,7 +102,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
     };
   }, []);
 
-  // Load user's cloud state from Cloudflare D1 on login
+  // Load personal cloud state from Cloudflare D1 on login
   useEffect(() => {
     let active = true;
     const ownPlan = getPlanById(currentUser.planId);
@@ -109,7 +119,6 @@ function AuthenticatedApp({ currentUser, onLogout }) {
           setState(normalized);
           saveState(normalized, currentUser.id);
         } else if (res.ok && res.data?.state === null) {
-          // First login for this user: seed cloud with local state (preserves admin's prior data)
           saveCloudState(localInitial).catch(() => {});
         }
       })
@@ -123,7 +132,44 @@ function AuthenticatedApp({ currentUser, onLogout }) {
     };
   }, [currentUser.id, currentUser.planId]);
 
-  // Persist locally + debounced sync to Cloudflare D1
+  // Fetch Shared Family Household state from Cloudflare D1
+  const refreshHousehold = useCallback(
+    async (silent = true) => {
+      if (!currentUser.householdId) {
+        setHousehold(null);
+        setHouseholdState(null);
+        householdReadyRef.current = false;
+        return;
+      }
+      try {
+        const res = await fetchHouseholdState();
+        if (res.ok && res.data?.household) {
+          setHousehold(res.data.household);
+          setHouseholdState(
+            res.data.state || { pantry: {}, shoppingList: {}, sharedMealsByDate: {} }
+          );
+          householdReadyRef.current = true;
+          if (!silent) setToast('تم تحديث وجبات ومخزون العيلة ✓');
+        }
+      } catch {
+        // ignore offline errors
+      }
+    },
+    [currentUser.householdId]
+  );
+
+  useEffect(() => {
+    refreshHousehold(true);
+  }, [refreshHousehold]);
+
+  // Refresh shared family data automatically when opening Nutrition or Today tab
+  useEffect(() => {
+    if (currentUser.householdId && (activeTab === 'nutrition' || activeTab === 'today')) {
+      refreshHousehold(true);
+    }
+  }, [activeTab, currentUser.householdId, refreshHousehold]);
+
+  // Persist personal state locally + debounced sync to Cloudflare D1
   useEffect(() => {
     saveState(state, currentUser.id);
     if (!cloudReady) return;
@@ -137,6 +183,49 @@ function AuthenticatedApp({ currentUser, onLogout }) {
     }, 1000);
     return () => clearTimeout(syncTimerRef.current);
   }, [state, currentUser.id, cloudReady]);
+
+  const queueHouseholdSave = useCallback(
+    (nextHState) => {
+      if (!currentUser.householdId) return;
+      clearTimeout(householdSyncTimerRef.current);
+      householdSyncTimerRef.current = setTimeout(() => {
+        saveHouseholdState(nextHState).catch(() => {});
+      }, 450);
+    },
+    [currentUser.householdId]
+  );
+
+  const mutateHouseholdState = useCallback(
+    (updater) => {
+      setHouseholdState((prev) => {
+        const base = prev || { pantry: {}, shoppingList: {}, sharedMealsByDate: {} };
+        const next = updater(base);
+        queueHouseholdSave(next);
+        return next;
+      });
+    },
+    [queueHouseholdSave]
+  );
+
+  // Build effective merged state so TodayTab, NutritionTab, RecipeModal & ShoppingPantryPanel
+  // seamlessly read shared family pantry, shoppingList, and shared daily meals when in a family!
+  const effectiveState = useMemo(() => {
+    if (!currentUser.householdId || !householdState) return state;
+    const mergedDailyLogs = { ...state.dailyLogs };
+    Object.entries(householdState.sharedMealsByDate || {}).forEach(([dk, sharedMeals]) => {
+      const existing = mergedDailyLogs[dk] || {};
+      mergedDailyLogs[dk] = {
+        ...existing,
+        mealsSelected: sharedMeals,
+      };
+    });
+    return {
+      ...state,
+      pantry: householdState.pantry || {},
+      shoppingList: householdState.shoppingList || {},
+      dailyLogs: mergedDailyLogs,
+    };
+  }, [state, currentUser.householdId, householdState]);
 
   useEffect(() => {
     const theme = state.theme === 'dark' ? 'dark' : 'light';
@@ -194,6 +283,17 @@ function AuthenticatedApp({ currentUser, onLogout }) {
   };
 
   const handleUpdateDayLog = (dateKey, patch) => {
+    // If user is in a shared family household and updated mealsSelected, sync it to shared family meals!
+    if (currentUser.householdId && Object.prototype.hasOwnProperty.call(patch, 'mealsSelected')) {
+      mutateHouseholdState((prev) => ({
+        ...prev,
+        sharedMealsByDate: {
+          ...(prev.sharedMealsByDate || {}),
+          [dateKey]: patch.mealsSelected || {},
+        },
+      }));
+    }
+
     setState((prev) => {
       const current = getDailyLog(prev, dateKey);
       return {
@@ -211,79 +311,136 @@ function AuthenticatedApp({ currentUser, onLogout }) {
   };
 
   const handleUpdatePantry = (nextPantry) => {
+    if (currentUser.householdId) {
+      mutateHouseholdState((prev) => ({ ...prev, pantry: nextPantry }));
+      return;
+    }
     setState((prev) => ({ ...prev, pantry: nextPantry }));
   };
 
   const handleUpdateShoppingList = (nextShopping) => {
+    if (currentUser.householdId) {
+      mutateHouseholdState((prev) => ({ ...prev, shoppingList: nextShopping }));
+      return;
+    }
     setState((prev) => ({ ...prev, shoppingList: nextShopping }));
   };
 
   const handlePurchaseItems = (boughtMap) => {
-    setState((prev) => {
-      const nextPantry = { ...(prev.pantry || {}) };
-      const nextShopping = { ...(prev.shoppingList || {}) };
+    const applyPurchase = (curPantry, curShopping) => {
+      const nextPantry = { ...(curPantry || {}) };
+      const nextShopping = { ...(curShopping || {}) };
       Object.entries(boughtMap || {}).forEach(([id, qty]) => {
         const addVal = Number(qty) || 0;
         if (addVal <= 0) return;
         nextPantry[id] = Number(((Number(nextPantry[id]) || 0) + addVal).toFixed(2));
         delete nextShopping[id];
       });
+      return { nextPantry, nextShopping };
+    };
+
+    if (currentUser.householdId) {
+      mutateHouseholdState((prev) => {
+        const { nextPantry, nextShopping } = applyPurchase(prev.pantry, prev.shoppingList);
+        return { ...prev, pantry: nextPantry, shoppingList: nextShopping };
+      });
+      return;
+    }
+
+    setState((prev) => {
+      const { nextPantry, nextShopping } = applyPurchase(prev.pantry, prev.shoppingList);
       return { ...prev, pantry: nextPantry, shoppingList: nextShopping };
     });
   };
 
   const handleAddMissingToShopping = (missingMap) => {
-    setState((prev) => {
-      const nextShopping = { ...(prev.shoppingList || {}) };
+    const applyMissing = (curShopping) => {
+      const nextShopping = { ...(curShopping || {}) };
       Object.entries(missingMap || {}).forEach(([id, qty]) => {
         const need = Number(qty) || 0;
         if (need <= 0) return;
         nextShopping[id] = Number(Math.max(Number(nextShopping[id]) || 0, need).toFixed(2));
       });
-      return { ...prev, shoppingList: nextShopping };
-    });
+      return nextShopping;
+    };
+
+    if (currentUser.householdId) {
+      mutateHouseholdState((prev) => ({
+        ...prev,
+        shoppingList: applyMissing(prev.shoppingList),
+      }));
+      return;
+    }
+
+    setState((prev) => ({ ...prev, shoppingList: applyMissing(prev.shoppingList) }));
   };
 
   const handleToggleMealDeduct = (dateKey, slotId, recipeId) => {
-    let wasDeducted = false;
-    setState((prev) => {
-      const currentLog = getDailyLog(prev, dateKey);
-      const nextDeducted = { ...(currentLog.deductedSlots || {}) };
-      const nextPantry = { ...(prev.pantry || {}) };
-      const existingDeduction = nextDeducted[slotId];
+    const currentLog = getDailyLog(state, dateKey);
+    const existingDeduction = currentLog.deductedSlots?.[slotId];
 
-      if (existingDeduction) {
-        // Refund exact previously deducted amounts back into kitchen stock
-        wasDeducted = true;
+    if (existingDeduction) {
+      // Refund exact previously deducted amounts back into shared or personal pantry
+      const refundPantry = (curPantry) => {
+        const nextPantry = { ...(curPantry || {}) };
         Object.entries(existingDeduction).forEach(([itemId, qty]) => {
           nextPantry[itemId] = Number(((Number(nextPantry[itemId]) || 0) + Number(qty || 0)).toFixed(2));
         });
-        delete nextDeducted[slotId];
-      } else {
-        // Deduct exact recipe stock usage from kitchen stock (floor at 0, store actual deducted amount)
-        const usage = getRecipeStockUsage(recipeId, effectivePlanId);
-        const deductedRecord = {};
-        usage.forEach((u) => {
-          const cur = Math.max(0, Number(nextPantry[u.itemId]) || 0);
-          const taken = Math.min(cur, u.qty);
-          deductedRecord[u.itemId] = taken;
-          const rem = Number((cur - taken).toFixed(2));
-          if (rem <= 0) delete nextPantry[u.itemId];
-          else nextPantry[u.itemId] = rem;
-        });
-        nextDeducted[slotId] = deductedRecord;
-      }
+        return nextPantry;
+      };
 
+      if (currentUser.householdId) {
+        mutateHouseholdState((prev) => ({ ...prev, pantry: refundPantry(prev.pantry) }));
+      }
+      setState((prev) => {
+        const log = getDailyLog(prev, dateKey);
+        const nextDeducted = { ...(log.deductedSlots || {}) };
+        delete nextDeducted[slotId];
+        return {
+          ...prev,
+          pantry: currentUser.householdId ? prev.pantry : refundPantry(prev.pantry),
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [dateKey]: { ...log, deductedSlots: nextDeducted },
+          },
+        };
+      });
+      showToast('تم استرجاع مكونات الوجبة للرصيد ✓');
+      return;
+    }
+
+    // Deduct this user's portion from shared or personal pantry
+    const activePantry = effectiveState.pantry || {};
+    const usage = getRecipeStockUsage(recipeId, effectivePlanId);
+    const deductedRecord = {};
+    const nextPantry = { ...activePantry };
+    usage.forEach((u) => {
+      const cur = Math.max(0, Number(nextPantry[u.itemId]) || 0);
+      const taken = Math.min(cur, u.qty);
+      deductedRecord[u.itemId] = taken;
+      const rem = Number((cur - taken).toFixed(2));
+      if (rem <= 0) delete nextPantry[u.itemId];
+      else nextPantry[u.itemId] = rem;
+    });
+
+    if (currentUser.householdId) {
+      mutateHouseholdState((prev) => ({ ...prev, pantry: nextPantry }));
+    }
+    setState((prev) => {
+      const log = getDailyLog(prev, dateKey);
       return {
         ...prev,
-        pantry: nextPantry,
+        pantry: currentUser.householdId ? prev.pantry : nextPantry,
         dailyLogs: {
           ...prev.dailyLogs,
-          [dateKey]: { ...currentLog, deductedSlots: nextDeducted },
+          [dateKey]: {
+            ...log,
+            deductedSlots: { ...(log.deductedSlots || {}), [slotId]: deductedRecord },
+          },
         },
       };
     });
-    showToast(wasDeducted ? 'تم استرجاع مكونات الوجبة للرصيد ✓' : 'تم خصم مكونات الوجبة من رصيد المطبخ ✓');
+    showToast('تم خصم مكونات الوجبة من رصيد المطبخ ✓');
   };
 
   const handleSaveExercise = (exerciseId, sets, phaseId) => {
@@ -327,7 +484,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
   return (
     <PlanProvider planId={effectivePlanId}>
       <div className="q-app-shell">
-        {/* Desktop-Only Minimal Glass Header (hidden on mobile for native app feel) */}
+        {/* Desktop-Only Minimal Glass Header */}
         <header className="q-header">
           <div className="q-header-inner">
             <div className="q-brand">
@@ -441,7 +598,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
 
           {activeTab === 'today' && (
             <TodayTab
-              state={state}
+              state={effectiveState}
               onUpdateDaily={handleUpdateDaily}
               onGoToWorkoutDay={handleGoToWorkoutDay}
               onStartWorkoutFlow={startWorkoutFlow}
@@ -457,7 +614,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
 
           {activeTab === 'workouts' && (
             <WorkoutsTab
-              state={state}
+              state={effectiveState}
               selectedDay={selectedDay}
               onSelectDay={setSelectedDay}
               onUpdateDaily={handleUpdateDaily}
@@ -471,7 +628,10 @@ function AuthenticatedApp({ currentUser, onLogout }) {
 
           {activeTab === 'nutrition' && (
             <NutritionTab
-              state={state}
+              state={effectiveState}
+              household={household}
+              sharedMealsByDate={householdState?.sharedMealsByDate || null}
+              onRefreshHousehold={() => refreshHousehold(false)}
               onUpdateDayLog={handleUpdateDayLog}
               onUpdatePantry={handleUpdatePantry}
               onUpdateShoppingList={handleUpdateShoppingList}
@@ -490,7 +650,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
 
           {activeTab === 'progress' && (
             <ProgressTab
-              state={state}
+              state={effectiveState}
               onAddBodyEntry={(entry) =>
                 setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }))
               }
@@ -545,7 +705,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
           mode={sessionFlow.mode}
           dayNumber={sessionFlow.dayNumber}
           phaseId={sessionFlow.phaseId}
-          state={state}
+          state={effectiveState}
           onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
           onUpdateDaily={handleUpdateDaily}
           onSaveExercise={handleSaveExercise}
@@ -556,7 +716,7 @@ function AuthenticatedApp({ currentUser, onLogout }) {
         {/* 15-Second Guided Morning Check-In Flow */}
         <MorningCheckinFlow
           open={morningFlowOpen}
-          state={state}
+          state={effectiveState}
           onClose={() => setMorningFlowOpen(false)}
           onSaveCheckin={(entry) => {
             setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
@@ -572,10 +732,14 @@ function AuthenticatedApp({ currentUser, onLogout }) {
         <CoachSheet
           open={coachSheetOpen}
           initialSection={coachSection}
-          state={state}
+          state={effectiveState}
           currentUser={currentUser}
           previewPlanId={previewPlanId}
           onChangePreviewPlan={setPreviewPlanId}
+          onHouseholdChanged={async () => {
+            await onRefreshUser();
+            await refreshHousehold(true);
+          }}
           onLogout={onLogout}
           onClose={() => setCoachSheetOpen(false)}
           onToggleTheme={toggleTheme}
@@ -601,11 +765,11 @@ function AuthenticatedApp({ currentUser, onLogout }) {
 }
 
 export default function App() {
-  const [authStatus, setAuthStatus] = useState('loading'); // 'loading' | 'db_not_bound' | 'needs_setup' | 'unauthenticated' | 'authenticated'
+  const [authStatus, setAuthStatus] = useState('loading');
   const [currentUser, setCurrentUser] = useState(null);
 
-  const checkSession = useCallback(async () => {
-    setAuthStatus('loading');
+  const checkSession = useCallback(async (silent = false) => {
+    if (!silent) setAuthStatus('loading');
     try {
       const res = await fetchMe();
       if (res.status === 503 && res.data?.error === 'db_not_bound') {
@@ -626,20 +790,22 @@ export default function App() {
       setCurrentUser(null);
       setAuthStatus('unauthenticated');
     } catch {
-      setCurrentUser(null);
-      setAuthStatus('unauthenticated');
+      if (!silent) {
+        setCurrentUser(null);
+        setAuthStatus('unauthenticated');
+      }
     }
   }, []);
 
   useEffect(() => {
-    checkSession();
+    checkSession(false);
   }, [checkSession]);
 
   const handleLogout = async () => {
     try {
       await logout();
     } catch {
-      // Ignore network errors on logout
+      // ignore
     }
     setCurrentUser(null);
     setAuthStatus('unauthenticated');
@@ -653,10 +819,16 @@ export default function App() {
           setCurrentUser(user);
           setAuthStatus('authenticated');
         }}
-        onRetry={checkSession}
+        onRetry={() => checkSession(false)}
       />
     );
   }
 
-  return <AuthenticatedApp currentUser={currentUser} onLogout={handleLogout} />;
+  return (
+    <AuthenticatedApp
+      currentUser={currentUser}
+      onRefreshUser={() => checkSession(true)}
+      onLogout={handleLogout}
+    />
+  );
 }

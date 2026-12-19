@@ -56,14 +56,27 @@ export function saveCloudState(state) {
   });
 }
 
+// Shared Family Household Sync APIs
+export function fetchHouseholdState() {
+  return requestJson('/api/household/state', { method: 'GET' });
+}
+
+export function saveHouseholdState(state) {
+  return requestJson('/api/household/state', {
+    method: 'PUT',
+    body: JSON.stringify({ state }),
+  });
+}
+
+// Admin User & Family Management APIs
 export function adminListUsers() {
   return requestJson('/api/admin/users', { method: 'GET' });
 }
 
-export function adminCreateUser({ name, email, password, planId, role = 'user' }) {
+export function adminCreateUser({ name, email, password, planId, householdId = null, role = 'user' }) {
   return requestJson('/api/admin/users', {
     method: 'POST',
-    body: JSON.stringify({ name, email, password, planId, role }),
+    body: JSON.stringify({ name, email, password, planId, householdId, role }),
   });
 }
 
@@ -76,6 +89,23 @@ export function adminUpdateUser(id, patch) {
 
 export function adminDeleteUser(id) {
   return requestJson(`/api/admin/users/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function adminListHouseholds() {
+  return requestJson('/api/admin/households', { method: 'GET' });
+}
+
+export function adminCreateHousehold({ name, memberIds = [], initialState = null }) {
+  return requestJson('/api/admin/households', {
+    method: 'POST',
+    body: JSON.stringify({ name, memberIds, initialState }),
+  });
+}
+
+export function adminDeleteHousehold(id) {
+  return requestJson(`/api/admin/households/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
 }

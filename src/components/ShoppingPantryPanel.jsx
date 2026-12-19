@@ -26,6 +26,8 @@ import {
 export default function ShoppingPantryPanel({
   state,
   planId,
+  household,
+  sharedMealsByDate,
   weekDateKeys,
   onUpdatePantry,
   onUpdateShoppingList,
@@ -37,6 +39,7 @@ export default function ShoppingPantryPanel({
 
   const pantry = state.pantry || {};
   const shoppingList = state.shoppingList || {};
+  const isFamily = Boolean(household && household.members?.length > 1);
 
   const activeShoppingIds = useMemo(
     () => Object.keys(shoppingList).filter((id) => Number(shoppingList[id]) > 0 && PANTRY_MAP[id]),
@@ -82,7 +85,14 @@ export default function ShoppingPantryPanel({
   };
 
   const handleAutoFillFromWeek = () => {
-    const missing = calculateMissingForDates(weekDateKeys, state.dailyLogs, planId, pantry);
+    const missing = calculateMissingForDates(
+      weekDateKeys,
+      state.dailyLogs,
+      planId,
+      pantry,
+      household?.members || null,
+      sharedMealsByDate || null
+    );
     const count = Object.keys(missing).length;
     if (count === 0) {
       onShowToast('ممتاز! رصيد مطبخك يكفي كل الوجبات المختارة للأسبوع (أو اختار وجبات الأول).');
@@ -94,7 +104,11 @@ export default function ShoppingPantryPanel({
     });
     onUpdateShoppingList(merged);
     setView('shopping');
-    onShowToast(`تمت إضافة ${count} عنصر ناقص لوجبات الأسبوع ✓`);
+    onShowToast(
+      isFamily
+        ? `تمت إضافة ${count} عنصر ناقص لكل العيلة (${household.members.length} أفراد) ✓`
+        : `تمت إضافة ${count} عنصر ناقص لوجبات الأسبوع ✓`
+    );
   };
 
   const handleBuySingle = (itemId) => {
@@ -142,7 +156,10 @@ export default function ShoppingPantryPanel({
             style={{ flex: 1 }}
             onClick={handleAutoFillFromWeek}
           >
-            <Sparkles size={13} color="var(--emerald)" /> احسب نواقص وجبات الأسبوع
+            <Sparkles size={13} color="var(--emerald)" />{' '}
+            {isFamily
+              ? `احسب نواقص وجبات العيلة (${household.members.length} أفراد)`
+              : 'احسب نواقص وجبات الأسبوع'}
           </button>
 
           {view === 'shopping' && activeShoppingIds.length > 0 && (

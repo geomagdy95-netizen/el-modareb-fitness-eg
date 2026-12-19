@@ -4,11 +4,11 @@ import {
   Check,
   Clock,
   Heart,
+  Home,
   Moon,
   Package,
   Plus,
   RefreshCw,
-  ShoppingCart,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -22,7 +22,7 @@ import {
   MEAL_SLOTS_META,
   resolveRecipeForPlan,
 } from '../data/egyptianRecipes';
-import { evaluateRecipeStock, formatQty } from '../data/pantryCatalog';
+import { evaluateRecipeStock, formatQty, getCombinedFamilyUsage } from '../data/pantryCatalog';
 import { getDailyLog, getTodayKey } from '../utils/storage';
 import RecipeModal from './RecipeModal';
 import ShoppingPantryPanel from './ShoppingPantryPanel';
@@ -71,6 +71,9 @@ function formatStockPreviewLine(rows) {
 
 export default function NutritionTab({
   state,
+  household,
+  sharedMealsByDate,
+  onRefreshHousehold,
   onUpdateDayLog,
   onUpdatePantry,
   onUpdateShoppingList,
@@ -208,6 +211,38 @@ export default function NutritionTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Shared Family Household Banner */}
+      {household && (
+        <div
+          className="q-note-line"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Home size={15} color="var(--emerald)" style={{ flexShrink: 0 }} />
+            <span style={{ fontSize: '0.82rem' }}>
+              <strong>{household.name}</strong> (وجبات ومخزون مشترك:{' '}
+              {(household.members || []).map((m) => m.name).join(' · ')})
+            </span>
+          </div>
+          {onRefreshHousehold && (
+            <button
+              type="button"
+              className="q-btn q-btn-subtle q-btn-sm"
+              style={{ padding: '4px 9px', fontSize: '0.73rem' }}
+              onClick={onRefreshHousehold}
+            >
+              <RefreshCw size={12} /> تحديث
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Day-by-Day Flexible Date Strip */}
       <div className="q-day-strip" role="tablist" aria-label="اختر اليوم لتخطيط الوجبات">
         {weekDays.map((d) => {
@@ -462,7 +497,7 @@ export default function NutritionTab({
                       </div>
                     </div>
 
-                    {/* Clear Stock Consumption Breakdown Line */}
+                    {/* Clear Stock Consumption Breakdown Line (Personal + Family Combined) */}
                     <div
                       className="q-quiet num"
                       style={{
@@ -472,12 +507,30 @@ export default function NutritionTab({
                         padding: '7px 10px',
                         borderRadius: 10,
                         border: '1px solid var(--hairline)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
                       }}
                     >
-                      <strong style={{ color: 'var(--ink)' }}>هتاخد من الرصيد: </strong>
-                      {pickedStock.rows
-                        .map((r) => `${formatQty(r.qty)} ${r.unit} ${r.name}`)
-                        .join(' · ')}
+                      <div>
+                        <strong style={{ color: 'var(--ink)' }}>حصتك هتاخد من الرصيد: </strong>
+                        {pickedStock.rows
+                          .map((r) => `${formatQty(r.qty)} ${r.unit} ${r.name}`)
+                          .join(' · ')}
+                      </div>
+                      {household?.members?.length > 1 && (() => {
+                        const famRows = getCombinedFamilyUsage(pickedRecipe.id, household.members);
+                        if (!famRows || famRows.length === 0) return null;
+                        return (
+                          <div style={{ color: 'var(--emerald)', fontWeight: 600 }}>
+                            إجمالي {household.name} ({household.members.length} أفراد):{' '}
+                            {famRows
+                              .slice(0, 4)
+                              .map((r) => `${formatQty(r.qty)} ${r.unit} ${r.name}`)
+                              .join(' · ')}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -689,6 +742,8 @@ export default function NutritionTab({
         <ShoppingPantryPanel
           state={state}
           planId={planId}
+          household={household}
+          sharedMealsByDate={sharedMealsByDate}
           weekDateKeys={weekDateKeys}
           onUpdatePantry={onUpdatePantry}
           onUpdateShoppingList={onUpdateShoppingList}
