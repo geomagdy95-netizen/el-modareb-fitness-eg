@@ -14,19 +14,18 @@ const EXERCISE_GIFS = {
     caption: 'تحريك مرن للفقرات على اليدين والركبتين مع النفس',
   },
   'child-pose': {
-    gif: 'lats/kneeling-lat-stretch.gif',
-    thumb: 'lats/kneeling-lat-stretch.thumb.webp',
-    caption: 'إطالة جانبية ليمين الضهر والمجنص',
+    repdbFrames: ['images/flat/childs-pose-main.webp'],
+    caption: 'وضع الطفل لإطالة أسفل الضهر وإرخاء الفقرات',
   },
   'open-book': {
-    gif: 'abs/spine-twist.gif',
-    thumb: 'abs/spine-twist.thumb.webp',
+    gif: 'glutes/bent-knee-lying-twist-male.gif',
+    thumb: 'glutes/bent-knee-lying-twist-male.thumb.webp',
     caption: 'دوران لطيف لمنتصف الضهر وفتح الصدر',
   },
   'wall-slide': {
-    gif: 'pectorals/chest-and-front-of-shoulder-stretch.gif',
-    thumb: 'pectorals/chest-and-front-of-shoulder-stretch.thumb.webp',
-    caption: 'فتح الكتف وتثبيت لوح الكتف بدون ألم',
+    gif: 'lats/one-arm-against-wall.gif',
+    thumb: 'lats/one-arm-against-wall.thumb.webp',
+    caption: 'فتح الكتف وتثبيت لوح الكتف على الحيطة بدون ألم',
   },
   'glute-bridge': {
     gif: 'glutes/pelvic-tilt-into-bridge.gif',
@@ -58,9 +57,8 @@ const EXERCISE_GIFS = {
     caption: 'سحب الدامبل ناحية الوسط لحماية الكتف',
   },
   'prone-ytw': {
-    gif: 'delts/dumbbell-lying-on-floor-rear-delt-raise.gif',
-    thumb: 'delts/dumbbell-lying-on-floor-rear-delt-raise.thumb.webp',
-    caption: 'رفع خفيف لتقوية مثبّتات لوح الكتف',
+    repdbFrames: ['images/flat/superman-start.webp', 'images/flat/superman-peak.webp'],
+    caption: 'رفع الذراعين على البطن لتقوية مثبّتات لوح الكتف',
   },
   'hammer-curl': {
     gif: 'biceps/dumbbell-hammer-curl.gif',
@@ -97,9 +95,11 @@ const EXERCISE_GIFS = {
     caption: 'تقوية عضلات الجنب لتوازن يمين وشمال الضهر',
   },
   'thread-needle': {
-    gif: 'lats/seated-lower-back-stretch.gif',
-    thumb: 'lats/seated-lower-back-stretch.thumb.webp',
-    caption: 'إطالة وتفريغ شد منتصف الضهر',
+    repdbFrames: [
+      'images/flat/thread-the-needle-flow-start.webp',
+      'images/flat/thread-the-needle-flow-peak.webp',
+    ],
+    caption: 'تمرين الإبرة والخيط لفك وتفريغ شد منتصف الضهر',
   },
   wipers: {
     gif: 'glutes/bent-knee-lying-twist-male.gif',
@@ -136,13 +136,13 @@ const EXERCISE_GIFS = {
     caption: 'ضغط مائل على سطح مرتفع بزاوية مريحة للكتف',
   },
   'dual-row': {
-    gif: 'upper-back/dumbbell-bent-over-row.gif',
-    thumb: 'upper-back/dumbbell-bent-over-row.thumb.webp',
-    caption: 'تجديف مزدوج وعصر لوحي الكتف',
+    gif: 'upper-back/dumbbell-one-arm-bent-over-row.gif',
+    thumb: 'upper-back/dumbbell-one-arm-bent-over-row.thumb.webp',
+    caption: 'تجديف مسنود وعصر لوحي الكتف بدون إجهاد لأسفل الضهر',
   },
   'rear-delt': {
-    gif: 'delts/dumbbell-reverse-fly.gif',
-    thumb: 'delts/dumbbell-reverse-fly.thumb.webp',
+    gif: 'delts/dumbbell-rear-lateral-raise.gif',
+    thumb: 'delts/dumbbell-rear-lateral-raise.thumb.webp',
     caption: 'رفرفة خلفية بوزن خفيف لتوازن الكتف',
   },
   kickback: {
@@ -157,9 +157,11 @@ const EXERCISE_GIFS = {
   },
 
   'hip-flexor': {
-    gif: 'quads/intermediate-hip-flexor-and-quad-stretch.gif',
-    thumb: 'quads/intermediate-hip-flexor-and-quad-stretch.thumb.webp',
-    caption: 'إطالة مقدمة الحوض مع عصر الجلوتس لفك أسفل الضهر',
+    repdbFrames: [
+      'images/flat/half-kneeling-hip-flexor-rock-start.webp',
+      'images/flat/half-kneeling-hip-flexor-rock-peak.webp',
+    ],
+    caption: 'إطالة مقدمة الحوض على ركبة واحدة لفك شد أسفل الضهر',
   },
 
   // Day 6 & Day 7 — Conditioning & Recovery
@@ -179,9 +181,8 @@ const EXERCISE_GIFS = {
     caption: 'مشي المزارع بوزنين وقامة مستقيمة',
   },
   walk: {
-    gif: 'cardio/back-and-forth-step.gif',
-    thumb: 'cardio/back-and-forth-step.thumb.webp',
-    caption: 'حركة ومشي مستمر لتنشيط الدورة الدموية',
+    repdbFrames: ['images/flat/walking-main.webp'],
+    caption: 'مشي هادي ومستمر لتنشيط الدورة الدموية وحرق الدهون',
   },
 
   // Postpartum & Toning Additions
