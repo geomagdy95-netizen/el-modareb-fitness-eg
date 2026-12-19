@@ -73,6 +73,10 @@ export default function App() {
     if (metaTheme) {
       metaTheme.setAttribute('content', theme === 'dark' ? '#0E100F' : '#FAF9F6');
     }
+    const appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (appleStatus) {
+      appleStatus.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
+    }
   }, [state.theme]);
 
   useEffect(() => {
@@ -93,6 +97,7 @@ export default function App() {
   };
 
   const phaseNum = getPhaseFromWeek(state.currentWeek);
+  const currentTabLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'اليوم';
 
   const startWorkoutFlow = (dayNum, phaseOverride = phaseNum) => {
     setTimerState((prev) => ({ ...prev, visible: false }));
@@ -156,8 +161,8 @@ export default function App() {
   };
 
   return (
-    <div>
-      {/* Minimal Glass Header */}
+    <div className="q-app-shell">
+      {/* Desktop-Only Minimal Glass Header (hidden on mobile for native app feel) */}
       <header className="q-header">
         <div className="q-header-inner">
           <div className="q-brand">
@@ -214,6 +219,32 @@ export default function App() {
 
       {/* Centered Single-Column Content */}
       <main className="q-main">
+        {/* Native Borderless Mobile Large-Title Row (no extra website header bar) */}
+        <div className="q-mob-screen-head">
+          <div className="q-mob-title-wrap">
+            <span className="q-mob-screen-title">{currentTabLabel}</span>
+            <span className="q-mob-week-chip num">أسبوع {state.currentWeek}</span>
+          </div>
+          <div className="q-header-actions">
+            <button
+              type="button"
+              className="q-icon-circle"
+              aria-label="تبديل الوضع الداكن والفاتح"
+              onClick={toggleTheme}
+            >
+              {state.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            <button
+              type="button"
+              className="q-icon-circle"
+              aria-label="المفاصل والإعدادات"
+              onClick={() => openCoachSheet('back')}
+            >
+              <SlidersHorizontal size={16} />
+            </button>
+          </div>
+        </div>
+
         {activeTab === 'today' && (
           <TodayTab
             state={state}
