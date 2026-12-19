@@ -1,19 +1,10 @@
 import React from 'react';
 import {
-  Activity,
+  ArrowLeft,
   Check,
-  CheckCircle2,
-  Droplets,
-  Dumbbell,
-  Flame,
-  Footprints,
-  HeartPulse,
   Minus,
-  Play,
   Plus,
   ShieldAlert,
-  Sparkles,
-  Utensils,
 } from 'lucide-react';
 import {
   DAILY_COACH_TIPS,
@@ -31,40 +22,61 @@ import {
   getWeeklyWorkoutsCount,
 } from '../utils/storage';
 
-function JointQuickPicker({ title, value, onSelect }) {
-  const level =
-    value === null || value === undefined
-      ? null
-      : value <= 2
-      ? 'green'
-      : value === 3
-      ? 'yellow'
-      : 'red';
+function DailyProgressRing({ done, total = 4 }) {
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (done / total) * circumference;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={{ fontSize: '0.84rem', fontWeight: 800 }}>{title}</span>
-      <div className="joint-choice-group">
+    <div style={{ position: 'relative', width: 64, height: 64, flexShrink: 0, display: 'grid', placeItems: 'center' }}>
+      <svg width="64" height="64" viewBox="0 0 64 64" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx="32" cy="32" r={radius} fill="none" stroke="var(--subtle)" strokeWidth="5" />
+        <circle
+          cx="32"
+          cy="32"
+          r={radius}
+          fill="none"
+          stroke="var(--emerald)"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          style={{ transition: 'stroke-dashoffset 0.35s ease' }}
+        />
+      </svg>
+      <span className="num" style={{ position: 'absolute', fontSize: '0.82rem', fontWeight: 700 }}>
+        {done}/{total}
+      </span>
+    </div>
+  );
+}
+
+function JointMiniSelector({ label, value, onChange }) {
+  const state = value === null || value === undefined ? null : value <= 2 ? 'ok' : value === 3 ? 'mild' : 'high';
+  return (
+    <div className="q-list-row" style={{ flexWrap: 'wrap' }}>
+      <span style={{ fontSize: '0.86rem', fontWeight: 600 }}>{label}</span>
+      <div style={{ display: 'flex', gap: 5 }}>
         <button
           type="button"
-          className={`joint-choice ${level === 'green' ? 'active-green' : ''}`}
-          onClick={() => onSelect(1)}
+          className={`q-pill ${state === 'ok' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+          onClick={() => onChange(1)}
         >
-          مرتاح (٠–٢)
+          مرتاح
         </button>
         <button
           type="button"
-          className={`joint-choice ${level === 'yellow' ? 'active-yellow' : ''}`}
-          onClick={() => onSelect(3)}
+          className={`q-pill ${state === 'mild' ? 'q-pill-amber' : 'q-pill-subtle'}`}
+          onClick={() => onChange(3)}
         >
-          خفيف (٣)
+          خفيف
         </button>
         <button
           type="button"
-          className={`joint-choice ${level === 'red' ? 'active-red' : ''}`}
-          onClick={() => onSelect(5)}
+          className={`q-pill ${state === 'high' ? 'q-pill-red' : 'q-pill-subtle'}`}
+          onClick={() => onChange(5)}
         >
-          شدّاد (٤+)
+          شدّاد
         </button>
       </div>
     </div>
@@ -76,6 +88,7 @@ export default function TodayTab({
   onUpdateDaily,
   onGoToWorkoutDay,
   onNavigate,
+  onOpenCoachSheet,
   onShowToast,
 }) {
   const todayLog = getDailyLog(state);
@@ -89,7 +102,6 @@ export default function TodayTab({
   const weeklyDone = getWeeklyWorkoutsCount(state.dailyLogs);
   const weightStats = getLatestWeightStats(state.bodyEntries);
 
-  // Nutrition totals
   const activeMealSlots = state.ramadanMode ? EGYPTIAN_MEALS.ramadan : EGYPTIAN_MEALS.normal;
   let todayKcal = 0;
   let todayProtein = 0;
@@ -107,302 +119,209 @@ export default function TodayTab({
   });
 
   const waterLiters = (todayLog.waterMl || 0) / 1000;
-  const waterPct = Math.min(100, Math.round((waterLiters / USER_PROFILE.dailyWaterLiters) * 100));
-  const stepsPct = Math.min(100, Math.round(((todayLog.steps || 0) / phase.stepsTarget) * 100));
-  const proteinPct = Math.min(
-    100,
-    Math.round((todayProtein / USER_PROFILE.dailyProteinMin) * 100)
-  );
-  const planPct = Math.min(100, Math.round((state.currentWeek / USER_PROFILE.totalWeeks) * 100));
+  const waterDone = waterLiters >= 2.5;
+  const stepsDone = (todayLog.steps || 0) >= phase.stepsTarget;
+  const proteinDone = todayProtein >= USER_PROFILE.dailyProteinMin;
 
+  const habitsDone = [todayLog.workoutDone, proteinDone, waterDone, stepsDone].filter(Boolean).length;
   const coachTip =
     DAILY_COACH_TIPS[(new Date().getDate() + state.currentWeek) % DAILY_COACH_TIPS.length];
 
   const hasRedJoint =
     Number(todayLog.shoulderPain ?? 0) >= 4 || Number(todayLog.backTightness ?? 0) >= 4;
 
-  const dailyHabitsDone = [
-    todayLog.workoutDone,
-    waterLiters >= 2.5,
-    (todayLog.steps || 0) >= phase.stepsTarget,
-    todayProtein >= USER_PROFILE.dailyProteinMin,
-  ].filter(Boolean).length;
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Clean Hero Focus Card */}
-      <section className="card-hero">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: 16,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ maxWidth: 560 }}>
-            <div style={{ fontSize: '0.8rem', fontWeight: 700, opacity: 0.88, marginBottom: 4 }}>
-              الأسبوع {state.currentWeek} من ٢٦ · {phase.shortName} · {todayWorkout.egyptDay}
-            </div>
-            <h1 style={{ margin: '0 0 6px', fontSize: '1.45rem', fontWeight: 900, lineHeight: 1.3 }}>
-              {todayWorkout.title}
-            </h1>
-            <p style={{ margin: 0, fontSize: '0.9rem', opacity: 0.9 }}>
-              {todayWorkout.durationByPhase[phaseId]} · {todayWorkout.subtitle}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Main Minimal Focus Card */}
+      <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+          <div style={{ minWidth: 0 }}>
+            <p className="q-quiet" style={{ marginBottom: 4 }}>
+              الأسبوع {state.currentWeek} من ٢٦ · {todayWorkout.egyptDay} · {todayWorkout.durationByPhase[phaseId]}
+            </p>
+            <h1 className="q-page-title">{todayWorkout.title}</h1>
+            <p className="q-quiet" style={{ marginTop: 4 }}>
+              سلسلة <strong className="num">{streak}</strong> يوم ({weeklyDone} من ٧) · متوسط الوزن{' '}
+              <strong className="num">{weightStats.weeklyAvg} كجم</strong>
             </p>
           </div>
-
-          <button
-            type="button"
-            className="btn btn-accent"
-            style={{ minWidth: 168 }}
-            onClick={() => onGoToWorkoutDay(todayWorkout.dayNumber)}
-          >
-            <Play size={17} />
-            {todayLog.workoutDone ? 'افتح التمرينة' : 'ابدأ تمرينة النهاردة'}
-          </button>
+          <DailyProgressRing done={habitsDone} total={4} />
         </div>
 
-        {/* Minimal inline metrics strip */}
-        <div
-          style={{
-            marginTop: 18,
-            paddingTop: 14,
-            borderTop: '1px solid rgba(255,255,255,0.16)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14,
-            flexWrap: 'wrap',
-            fontSize: '0.83rem',
-            fontWeight: 700,
-          }}
+        <button
+          type="button"
+          className="q-btn q-btn-primary q-btn-full"
+          onClick={() => onGoToWorkoutDay(todayWorkout.dayNumber)}
         >
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Flame size={15} color="#FDBA74" /> سلسلة: <strong className="num">{streak}</strong> يوم ({weeklyDone}/٧)
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Activity size={15} color="#8EF0D3" /> متوسط الوزن: <strong className="num">{weightStats.weeklyAvg} كجم</strong>
-            </span>
-          </div>
-          <span className="num" style={{ opacity: 0.9 }}>
-            تقدّم الخطة: {planPct}%
-          </span>
-        </div>
+          <span>{todayLog.workoutDone ? 'مراجعة تمرينة النهاردة' : 'ابدأ تمرينة النهاردة'}</span>
+          <ArrowLeft size={17} />
+        </button>
       </section>
 
-      {/* Simple 4-Step Daily Checklist */}
-      <section className="card">
-        <div className="card-header" style={{ marginBottom: 12 }}>
-          <div>
-            <h2 className="card-title">مهامك اليومية البسيطة</h2>
-            <p className="card-subtitle">خلّصت {dailyHabitsDone} من ٤ النهاردة — كل حاجة بضغطة واحدة</p>
-          </div>
-          <span className={`pill ${dailyHabitsDone === 4 ? 'pill-green' : 'pill-primary'} num`}>
-            {dailyHabitsDone} من ٤
-          </span>
+      {/* Hairline Daily Checklist (Zero Nested Cards!) */}
+      <section className="q-card">
+        <div className="q-section-head">
+          <h2 className="q-section-title">النهاردة</h2>
+          <span className="q-quiet num">{habitsDone} من ٤ مكتمل</span>
         </div>
 
-        <div className="habit-list">
+        <div className="q-list">
           {/* 1. Workout */}
-          <div className={`habit-row ${todayLog.workoutDone ? 'done' : ''}`}>
-            <div className="habit-left">
-              <div className="habit-icon">
-                {todayLog.workoutDone ? <Check size={19} /> : <Dumbbell size={19} />}
-              </div>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>١. تمرينة النهاردة</div>
-                <div style={{ fontSize: '0.8rem', color: '#57534E' }}>
-                  {todayWorkout.title} ({todayWorkout.durationByPhase[phaseId]})
-                </div>
-              </div>
-            </div>
+          <div className="q-list-row">
             <button
               type="button"
-              className={`btn btn-sm ${todayLog.workoutDone ? 'btn-secondary' : 'btn-primary'}`}
+              style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'right', flex: 1 }}
               onClick={() => {
                 const next = !todayLog.workoutDone;
                 onUpdateDaily({ workoutDone: next, workoutDay: todayWorkout.dayNumber });
-                onShowToast(next ? 'عاش يا بطل! اتسجّلت تمرينة النهاردة 💪' : 'تم إلغاء العلامة');
+                onShowToast(next ? 'عاش يا بطل! اتسجّلت تمرينة النهاردة' : 'تم إلغاء العلامة');
               }}
             >
-              <CheckCircle2 size={15} />
-              {todayLog.workoutDone ? 'تم التمرين ✓' : 'علّم إني اتمرّنت'}
+              <span className={`q-check-circle ${todayLog.workoutDone ? 'checked' : ''}`}>
+                <Check size={13} />
+              </span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>تمرينة النهاردة</div>
+                <div className="q-quiet">{todayWorkout.title}</div>
+              </div>
             </button>
+            <span
+              className="q-quiet"
+              style={todayLog.workoutDone ? { color: 'var(--emerald)', fontWeight: 700 } : undefined}
+            >
+              {todayLog.workoutDone ? 'تم ✓' : todayWorkout.durationByPhase[phaseId]}
+            </span>
           </div>
 
-          {/* 2. Protein & Meals */}
-          <div className={`habit-row ${todayProtein >= USER_PROFILE.dailyProteinMin ? 'done' : ''}`}>
-            <div className="habit-left">
-              <div className="habit-icon">
-                <Utensils size={18} />
-              </div>
-              <div style={{ flex: 1, minWidth: 150 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.94rem', gap: 8 }}>
-                  <span>٢. البروتين والأكل</span>
-                  <span className="num" style={{ color: '#0F6B56' }}>
-                    {todayProtein} من {USER_PROFILE.dailyProteinMin} جم
-                  </span>
-                </div>
-                <div className="progress-track" style={{ marginTop: 6 }}>
-                  <div className="progress-fill" style={{ width: `${proteinPct}%` }} />
-                </div>
-                <div style={{ fontSize: '0.76rem', color: '#57534E', marginTop: 3 }} className="num">
-                  {todayKcal} من {USER_PROFILE.dailyCalories} سعر {state.ramadanMode ? '· وضع رمضان 🌙' : ''}
+          {/* 2. Protein */}
+          <div className="q-list-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+              <span className={`q-check-circle ${proteinDone ? 'checked' : ''}`}>
+                <Check size={13} />
+              </span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>البروتين والأكل</div>
+                <div className="q-quiet num">
+                  {todayProtein} من {USER_PROFILE.dailyProteinMin} جم · {todayKcal} سعر
                 </div>
               </div>
             </div>
             <button
               type="button"
-              className="btn btn-outline btn-sm"
+              className="q-btn q-btn-subtle q-btn-sm"
               onClick={() => onNavigate('nutrition')}
             >
-              سجّل أكلك
+              سجّل
             </button>
           </div>
 
           {/* 3. Water */}
-          <div className={`habit-row ${waterLiters >= 2.5 ? 'done' : ''}`}>
-            <div className="habit-left">
-              <div className="habit-icon" style={waterLiters >= 2.5 ? undefined : { color: '#0284C7', background: '#E0F2FE' }}>
-                <Droplets size={19} />
-              </div>
-              <div style={{ flex: 1, minWidth: 150 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.94rem', gap: 8 }}>
-                  <span>٣. شرب المية</span>
-                  <span className="num" style={{ color: '#0369A1' }}>
-                    {waterLiters.toFixed(2)} من {USER_PROFILE.dailyWaterLiters} لتر
-                  </span>
-                </div>
-                <div className="progress-track" style={{ marginTop: 6 }}>
-                  <div className="progress-fill water" style={{ width: `${waterPct}%` }} />
+          <div className="q-list-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+              <span className={`q-check-circle ${waterDone ? 'checked' : ''}`}>
+                <Check size={13} />
+              </span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>المية</div>
+                <div className="q-quiet num">
+                  {waterLiters.toFixed(2)} من {USER_PROFILE.dailyWaterLiters} لتر
                 </div>
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <button
                 type="button"
-                className="icon-circle-btn"
                 aria-label="نقص كوباية"
+                className="q-btn q-btn-subtle q-btn-sm"
+                style={{ padding: '0 9px' }}
                 onClick={() => onUpdateDaily({ waterMl: Math.max(0, (todayLog.waterMl || 0) - 250) })}
               >
-                <Minus size={15} />
+                <Minus size={14} />
               </button>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="q-btn q-btn-subtle q-btn-sm"
                 onClick={() => onUpdateDaily({ waterMl: Math.min(5000, (todayLog.waterMl || 0) + 250) })}
               >
-                <Plus size={14} /> كوباية
+                <Plus size={13} /> كوباية
               </button>
             </div>
           </div>
 
           {/* 4. Steps */}
-          <div className={`habit-row ${(todayLog.steps || 0) >= phase.stepsTarget ? 'done' : ''}`}>
-            <div className="habit-left">
-              <div className="habit-icon">
-                <Footprints size={18} />
-              </div>
-              <div style={{ flex: 1, minWidth: 150 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.94rem', gap: 8 }}>
-                  <span>٤. المشي والخطوات</span>
-                  <span className="num">
-                    {(todayLog.steps || 0).toLocaleString('en-US')} من {phase.stepsTarget.toLocaleString('en-US')}
-                  </span>
-                </div>
-                <div className="progress-track" style={{ marginTop: 6 }}>
-                  <div className="progress-fill" style={{ width: `${stepsPct}%` }} />
+          <div className="q-list-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+              <span className={`q-check-circle ${stepsDone ? 'checked' : ''}`}>
+                <Check size={13} />
+              </span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>المشي والخطوات</div>
+                <div className="q-quiet num">
+                  {(todayLog.steps || 0).toLocaleString('en-US')} من {phase.stepsTarget.toLocaleString('en-US')} خطوة
                 </div>
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              {[1000, 2000].map((inc) => (
-                <button
-                  key={inc}
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onUpdateDaily({ steps: (todayLog.steps || 0) + inc })}
-                >
-                  <span dir="ltr">+{inc.toLocaleString('en-US')}</span>
-                </button>
-              ))}
+            <div style={{ display: 'flex', gap: 5 }}>
+              <button
+                type="button"
+                className="q-btn q-btn-subtle q-btn-sm"
+                onClick={() => onUpdateDaily({ steps: (todayLog.steps || 0) + 1000 })}
+              >
+                <span dir="ltr">+1,000</span>
+              </button>
+              <button
+                type="button"
+                className="q-btn q-btn-subtle q-btn-sm"
+                onClick={() => onUpdateDaily({ steps: (todayLog.steps || 0) + 2000 })}
+              >
+                <span dir="ltr">+2,000</span>
+              </button>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Compact Joint Check + Daily Tip */}
-      <div className="grid-2">
-        <section className="card">
-          <div className="card-header" style={{ marginBottom: 12 }}>
-            <div>
-              <h2 className="card-title">
-                <HeartPulse size={18} color="#C85A32" /> إحساس مفاصلك النهاردة
-              </h2>
-            </div>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => onNavigate('coach')}
-            >
-              فكّ الضهر ٥ دقايق
-            </button>
-          </div>
+      {/* Clean Joint Comfort Card */}
+      <section className="q-card q-card-tight">
+        <div className="q-section-head">
+          <h2 className="q-section-title">حالة المفصل النهاردة</h2>
+          <button
+            type="button"
+            className="q-btn q-btn-ghost q-btn-sm"
+            style={{ color: 'var(--emerald)' }}
+            onClick={() => onOpenCoachSheet('back')}
+          >
+            فكّ الضهر (٥ دقايق)
+          </button>
+        </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <JointQuickPicker
-              title="الكتف الشمال"
-              value={todayLog.shoulderPain}
-              onSelect={(v) => onUpdateDaily({ shoulderPain: v })}
-            />
-            <JointQuickPicker
-              title="يمين نص وأسفل الضهر"
-              value={todayLog.backTightness}
-              onSelect={(v) => onUpdateDaily({ backTightness: v })}
-            />
+        <div className="q-list">
+          <JointMiniSelector
+            label="الكتف الشمال"
+            value={todayLog.shoulderPain}
+            onChange={(v) => onUpdateDaily({ shoulderPain: v })}
+          />
+          <JointMiniSelector
+            label="يمين نص وأسفل الضهر"
+            value={todayLog.backTightness}
+            onChange={(v) => onUpdateDaily({ backTightness: v })}
+          />
+        </div>
 
-            {hasRedJoint && (
-              <div className="mistake-callout" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                <ShieldAlert size={17} color="#B91C1C" style={{ flexShrink: 0, marginTop: 2 }} />
-                <span>
-                  بما إن فيه شد أو ألم (٤+)، اعمل النهاردة روتين فكّ الضهر (٥ دقايق) ومتضغطش على أي تمرين بيوجعك.
-                </span>
-              </div>
-            )}
+        {hasRedJoint && (
+          <div className="q-note-warn" style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
+            <ShieldAlert size={16} color="var(--red)" style={{ flexShrink: 0 }} />
+            <span>
+              بما إن فيه شد أو ألم (٤+)، اعمل روتين فكّ الضهر النهاردة ومتضغطش على أي تمرين بيوجعك.
+            </span>
           </div>
-        </section>
+        )}
+      </section>
 
-        <section className="card card-tint" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
-          <div>
-            <h2 className="card-title" style={{ marginBottom: 8 }}>
-              <Sparkles size={18} color="#0F6B56" /> نصيحة المدرّب ليك
-            </h2>
-            <p style={{ margin: 0, fontSize: '0.94rem', fontWeight: 600, lineHeight: 1.7 }}>
-              "{coachTip}"
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => onNavigate('progress')}
-            >
-              سجّل وزن الصبح
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => onGoToWorkoutDay(todayWorkout.dayNumber)}
-            >
-              شوف جدول الأسبوع
-            </button>
-          </div>
-        </section>
-      </div>
+      {/* Whisper-Quiet Daily Tip */}
+      <p className="q-quiet" style={{ textAlign: 'center', padding: '0 10px', lineHeight: 1.7 }}>
+        "{coachTip}"
+      </p>
     </div>
   );
 }

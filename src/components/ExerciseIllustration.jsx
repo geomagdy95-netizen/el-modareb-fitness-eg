@@ -1,309 +1,199 @@
 import React from 'react';
 
 /**
- * Clean, bespoke athletic posture SVG diagrams for every exercise category.
- * Uses Nile Emerald (#0F6B56) for body posture, Charcoal (#1C1917) for weights/floor,
- * and Terracotta (#C85A32) for motion direction arrows & key joint alignment cues.
+ * Refined single-weight minimal line-art SVG exercise diagrams.
+ * Adapts seamlessly to both Alabaster Light and Obsidian Dark themes
+ * via currentColor + var(--emerald).
  */
 export default function ExerciseIllustration({ type, compact = false }) {
-  const strokeMain = '#0F6B56';
-  const strokeDark = '#1C1917';
-  const accent = '#C85A32';
-  const floor = '#D4CDC0';
+  const body = 'currentColor';
+  const accent = 'var(--emerald)';
 
-  const renderScene = () => {
+  const renderPaths = () => {
     switch (type) {
       case 'squat':
         return (
           <>
-            <line x1="20" y1="108" x2="140" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Head & tall torso */}
-            <circle cx="80" cy="28" r="9" fill={strokeMain} />
-            <line x1="80" y1="38" x2="72" y2="70" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Arms holding goblet weight at chest */}
-            <polyline points="78,44 93,52 98,46" fill="none" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <rect x="94" y="39" width="12" height="14" rx="4" fill={strokeDark} />
-            {/* Legs in squat */}
-            <polyline points="72,70 96,76 92,106" fill="none" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-            <polyline points="72,70 84,82 78,106" fill="none" stroke="#15803D" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.65" />
-            {/* Hip depth arrow */}
-            <path d="M52 54 L52 78 M47 73 L52 79 L57 73" fill="none" stroke={accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">صدرك مرفوع · كعبك ثابت</text>
+            <circle cx="48" cy="18" r="5" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M48 25 L43 44 L58 48 L56 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <path d="M46 30 L57 34" stroke={accent} strokeWidth="2.6" strokeLinecap="round" fill="none" />
+            <rect x="57" y="29" width="7" height="9" rx="2.2" fill={accent} />
+            <path d="M31 36 L31 50 M27.5 46.5 L31 50.5 L34.5 46.5" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
       case 'rdl':
         return (
           <>
-            <line x1="20" y1="108" x2="140" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Hip hinge flat back */}
-            <circle cx="110" cy="40" r="8.5" fill={strokeMain} />
-            <line x1="102" y1="44" x2="62" y2="58" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Legs soft knees */}
-            <polyline points="62,58 70,83 68,106" fill="none" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-            {/* Straight arm holding DB/KB close to shins */}
-            <line x1="94" y1="48" x2="88" y2="85" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" />
-            <circle cx="88" cy="91" r="7" fill={strokeDark} />
-            {/* Hip push-back arrow */}
-            <path d="M54 58 L32 58 M38 53 L31 58 L38 63" fill="none" stroke={accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">الحوض لورا · ضهر مفرود</text>
+            <circle cx="66" cy="24" r="5" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M60 27 L36 37 L41 53 L40 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <line x1="56" y1="30" x2="53" y2="54" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="53" cy="58" r="4.5" fill={accent} />
+            <path d="M31 37 L18 37 M22 33.5 L17.5 37 L22 40.5" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
       case 'glute-bridge':
         return (
           <>
-            <line x1="16" y1="104" x2="144" y2="104" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Head & shoulders on floor */}
-            <circle cx="34" cy="96" r="8" fill={strokeMain} />
-            {/* Straight bridge line from shoulders to knees */}
-            <line x1="44" y1="98" x2="100" y2="66" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            {/* Lower leg vertical */}
-            <line x1="100" y1="66" x2="106" y2="102" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Weight on hips */}
-            <rect x="70" y="68" width="14" height="10" rx="3" fill={strokeDark} transform="rotate(-28 77 73)" />
-            {/* Upward hip drive arrow */}
-            <path d="M77 95 L77 83 M72 87 L77 82 L82 87" fill="none" stroke={accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="122" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">اعصر الجلوتس · خط مستقيم</text>
+            <circle cx="20" cy="59" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M26 60 L60 40 L64 68" stroke={body} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <rect x="42" y="42" width="10" height="6.5" rx="2" fill={accent} transform="rotate(-30 47 45)" />
+            <path d="M46 62 L46 53 M43 56 L46 52.5 L49 56" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
       case 'split-squat':
         return (
           <>
-            <line x1="16" y1="108" x2="144" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Chair support */}
-            <polyline points="122,108 122,64 134,64" fill="none" stroke="#A8A29E" strokeWidth="3" strokeLinecap="round" />
-            <circle cx="80" cy="24" r="8.5" fill={strokeMain} />
-            <line x1="80" y1="34" x2="80" y2="66" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Front leg */}
-            <polyline points="80,66 102,72 102,106" fill="none" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-            {/* Back leg */}
-            <polyline points="80,66 60,90 46,106" fill="none" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            {/* Hand touching chair */}
-            <line x1="82" y1="44" x2="120" y2="64" stroke={strokeMain} strokeWidth="3.5" strokeLinecap="round" />
-            <path d="M62 42 L62 64 M57 59 L62 65 L67 59" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">جذع مستقيم · نزول هادي</text>
+            <circle cx="48" cy="15" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M48 21 L48 42 L62 46 L62 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <path d="M48 42 L36 58 L26 68" stroke={body} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.7" />
+            <path d="M34 26 L34 40 M30.5 36.5 L34 40.5 L37.5 36.5" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
       case 'row':
         return (
           <>
-            <line x1="16" y1="108" x2="144" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Chair */}
-            <rect x="108" y="68" width="28" height="6" rx="2" fill="#A8A29E" />
-            <line x1="112" y1="74" x2="112" y2="108" stroke="#A8A29E" strokeWidth="3" />
-            <line x1="132" y1="74" x2="132" y2="108" stroke="#A8A29E" strokeWidth="3" />
-            {/* Flat torso */}
-            <circle cx="102" cy="40" r="8" fill={strokeMain} />
-            <line x1="94" y1="45" x2="54" y2="54" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Support arm */}
-            <line x1="92" y1="48" x2="114" y2="68" stroke={strokeMain} strokeWidth="4" strokeLinecap="round" />
-            {/* Legs */}
-            <line x1="54" y1="54" x2="46" y2="106" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="54" y1="54" x2="72" y2="106" stroke="#15803D" strokeWidth="4.5" strokeLinecap="round" opacity="0.7" />
-            {/* Rowing arm pulling toward hip */}
-            <polyline points="86,48 72,62 76,80" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <rect x="70" y="79" width="14" height="7" rx="3" fill={strokeDark} />
-            {/* Pull arrow toward hip */}
-            <path d="M88 86 L68 68 M69 75 L67 67 L75 68" fill="none" stroke={accent} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">اسحب ناحية الوسط مش الإبط</text>
+            <path d="M68 68 L68 44 L80 44" stroke={body} strokeWidth="2" strokeLinecap="round" opacity="0.35" fill="none" />
+            <circle cx="62" cy="24" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M56 27 L32 34 L28 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <line x1="55" y1="29" x2="70" y2="44" stroke={body} strokeWidth="2.2" strokeLinecap="round" opacity="0.7" />
+            <path d="M51 29 L43 39 L46 51" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <rect x="41" y="51" width="10" height="5" rx="2" fill={accent} />
           </>
         );
 
       case 'prone-ytw':
         return (
           <>
-            <line x1="16" y1="100" x2="144" y2="100" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Lying face down */}
-            <circle cx="114" cy="86" r="8" fill={strokeMain} />
-            <line x1="105" y1="90" x2="26" y2="95" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            {/* Raised arm gently */}
-            <line x1="98" y1="88" x2="132" y2="68" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <path d="M126 84 L126 72 M122 76 L126 71 L130 76" fill="none" stroke={accent} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="58" y="44" textAnchor="middle" fontSize="15" fill={strokeMain} fontWeight="900">Y · T · W</text>
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">رفع ٥–٨ سم فقط · بدون وزن</text>
+            <circle cx="68" cy="54" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="62" y1="57" x2="18" y2="62" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <line x1="58" y1="56" x2="78" y2="42" stroke={accent} strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M74 52 L74 44 M71 47 L74 43.5 L77 47" stroke={accent} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
       case 'hammer-curl':
         return (
           <>
-            <line x1="26" y1="108" x2="134" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="78" cy="22" r="8.5" fill={strokeMain} />
-            <line x1="78" y1="32" x2="78" y2="70" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="78" y1="70" x2="72" y2="106" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="78" y1="70" x2="86" y2="106" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Fixed upper arm + forearm curling up */}
-            <polyline points="78,40 80,64 102,48" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <rect x="98" y="38" width="9" height="16" rx="3" fill={strokeDark} />
-            <path d="M106 72 Q115 62 111 49" fill="none" stroke={accent} strokeWidth="2.2" strokeLinecap="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">كفوف في وش بعض · كوع ثابت</text>
+            <circle cx="46" cy="14" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M46 20 L46 45 L42 68 M46 45 L51 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" fill="none" />
+            <path d="M46 26 L47 41 L61 31" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <rect x="59" y="24" width="6" height="10" rx="2" fill={accent} />
           </>
         );
 
       case 'ext-rotation':
         return (
           <>
-            <line x1="16" y1="100" x2="144" y2="100" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Side lying torso */}
-            <circle cx="114" cy="88" r="8" fill={strokeMain} />
-            <line x1="104" y1="90" x2="26" y2="94" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            {/* Towel under elbow */}
-            <rect x="78" y="81" width="12" height="7" rx="3" fill="#FDE68A" stroke="#D97706" strokeWidth="1.2" />
-            {/* Rotating forearm upward */}
-            <polyline points="96,86 84,82 86,52" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="86" cy="48" r="5" fill={strokeDark} />
-            <path d="M68 74 Q70 58 80 52" fill="none" stroke={accent} strokeWidth="2.2" strokeLinecap="round" />
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">فوطة تحت الكوع · وزن ١–٢ كجم</text>
+            <circle cx="68" cy="56" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="62" y1="58" x2="18" y2="61" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M56 56 L49 54 L51 35" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <circle cx="51" cy="32" r="3.5" fill={accent} />
+            <path d="M40 48 Q41 38 47 35" stroke={accent} strokeWidth="1.8" strokeDasharray="3 2" fill="none" />
           </>
         );
 
       case 'dead-bug':
         return (
           <>
-            <line x1="16" y1="100" x2="144" y2="100" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="118" cy="91" r="8" fill={strokeMain} />
-            {/* Flat lower back glued to floor */}
-            <line x1="108" y1="95" x2="54" y2="95" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            {/* Fixed arm & knee up */}
-            <line x1="100" y1="93" x2="96" y2="54" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" />
-            <polyline points="56,93 58,66 38,66" fill="none" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            {/* Extending opposite arm & leg */}
-            <line x1="100" y1="93" x2="136" y2="76" stroke={accent} strokeWidth="4" strokeLinecap="round" />
-            <line x1="56" y1="93" x2="22" y2="78" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">أسفل ضهرك لازق في الأرض</text>
+            <circle cx="71" cy="59" r="4.6" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="65" y1="62" x2="32" y2="62" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <line x1="59" y1="60" x2="57" y2="36" stroke={body} strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M34 60 L35 43 L23 43" stroke={body} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <line x1="59" y1="60" x2="80" y2="49" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="34" y1="60" x2="14" y2="50" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
           </>
         );
 
       case 'floor-press':
         return (
           <>
-            <line x1="16" y1="102" x2="144" y2="102" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="34" cy="94" r="8" fill={strokeMain} />
-            <line x1="44" y1="96" x2="90" y2="96" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            <polyline points="90,96 108,74 122,100" fill="none" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-            {/* Pressing arm straight up */}
-            <line x1="58" y1="94" x2="58" y2="50" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <rect x="50" y="42" width="16" height="8" rx="3" fill={strokeDark} />
-            <path d="M74 78 L74 52 M69 57 L74 51 L79 57" fill="none" stroke={accent} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="122" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">الأرض بتحمي الكتف · زاوية ٤٥°</text>
+            <circle cx="20" cy="58" r="4.6" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M26 60 L54 60 L64 46 L72 64" stroke={body} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <line x1="36" y1="58" x2="36" y2="30" stroke={accent} strokeWidth="2.6" strokeLinecap="round" />
+            <rect x="30" y="25" width="12" height="5.5" rx="2" fill={accent} />
           </>
         );
 
       case 'suitcase-carry':
         return (
           <>
-            <line x1="20" y1="108" x2="140" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Tall straight front-view stick figure */}
-            <circle cx="80" cy="24" r="8.5" fill={strokeMain} />
-            <line x1="62" y1="40" x2="98" y2="40" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" />
-            <line x1="80" y1="34" x2="80" y2="70" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="74" y1="70" x2="72" y2="106" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" />
-            <line x1="86" y1="70" x2="88" y2="106" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" />
-            {/* Free arm vs weighted arm */}
-            <line x1="62" y1="40" x2="56" y2="70" stroke={strokeMain} strokeWidth="4" strokeLinecap="round" />
-            <line x1="98" y1="40" x2="102" y2="74" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" />
-            <rect x="95" y="75" width="14" height="14" rx="4" fill={strokeDark} />
-            {/* Level shoulders line */}
-            <line x1="48" y1="34" x2="112" y2="34" stroke={accent} strokeWidth="2" strokeDasharray="4 3" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">كتافك متساوية · متميلش</text>
+            <circle cx="48" cy="14" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M36 25 L60 25 M48 20 L48 45 L44 68 M48 45 L52 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" fill="none" />
+            <line x1="36" y1="25" x2="33" y2="44" stroke={body} strokeWidth="2.3" strokeLinecap="round" />
+            <line x1="60" y1="25" x2="62" y2="48" stroke={accent} strokeWidth="2.5" strokeLinecap="round" />
+            <rect x="57" y="49" width="10" height="10" rx="2.5" fill={accent} />
           </>
         );
 
       case 'incline-pushup':
         return (
           <>
-            <line x1="16" y1="108" x2="144" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Elevated counter / bench */}
-            <rect x="104" y="64" width="32" height="44" rx="4" fill="#E5E0D5" stroke="#A8A29E" strokeWidth="2" />
-            {/* Straight inclined body */}
-            <circle cx="102" cy="36" r="8" fill={strokeMain} />
-            <line x1="94" y1="44" x2="34" y2="104" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Arm pressing on counter */}
-            <line x1="88" y1="50" x2="110" y2="64" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">سطح عالي · كوع ٤٥° لجوه</text>
+            <rect x="64" y="42" width="18" height="26" rx="3" stroke={body} strokeWidth="2" opacity="0.3" fill="none" />
+            <circle cx="62" cy="23" r="4.6" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="57" y1="28" x2="20" y2="66" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <line x1="53" y1="32" x2="68" y2="42" stroke={accent} strokeWidth="2.6" strokeLinecap="round" />
           </>
         );
 
       case 'plank':
         return (
           <>
-            <line x1="16" y1="102" x2="144" y2="102" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="122" cy="70" r="8" fill={strokeMain} />
-            <line x1="114" y1="74" x2="30" y2="96" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <polyline points="108,76 106,99 124,99" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">جسمك خط مستقيم · شد بطنك</text>
+            <circle cx="72" cy="45" r="4.6" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="66" y1="48" x2="18" y2="62" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M62 49 L61 64 L72 64" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
       case 'side-plank':
         return (
           <>
-            <line x1="16" y1="102" x2="144" y2="102" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="116" cy="54" r="8" fill={strokeMain} />
-            <line x1="108" y1="60" x2="40" y2="98" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <polyline points="104,64 104,99 122,99" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M74 96 L74 82 M70 86 L74 81 L78 86" fill="none" stroke={accent} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">ارفع وسطك · يقوي الجنبين</text>
+            <circle cx="68" cy="34" r="4.6" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="63" y1="38" x2="22" y2="63" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M60 40 L60 64 L72 64" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
       case 'bird-dog':
         return (
           <>
-            <line x1="16" y1="104" x2="144" y2="104" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="104" cy="54" r="7.5" fill={strokeMain} />
-            {/* Flat back */}
-            <line x1="96" y1="58" x2="56" y2="58" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            {/* Supporting arm & knee */}
-            <line x1="94" y1="58" x2="94" y2="102" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" />
-            <polyline points="58,58 58,102 44,102" fill="none" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            {/* Extended opposite arm & leg */}
-            <line x1="96" y1="58" x2="136" y2="54" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="56" y1="58" x2="18" y2="58" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <text x="80" y="122" textAnchor="middle" fontSize="8.8" fill="#57534E" fontWeight="700">مد عكسي · بدون تقويس ضهر</text>
+            <circle cx="63" cy="35" r="4.5" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M57 38 L34 38 L34 65 M57 38 L57 65" stroke={body} strokeWidth="2.5" strokeLinecap="round" fill="none" />
+            <line x1="57" y1="38" x2="82" y2="35" stroke={accent} strokeWidth="2.6" strokeLinecap="round" />
+            <line x1="34" y1="38" x2="12" y2="38" stroke={accent} strokeWidth="2.6" strokeLinecap="round" />
           </>
         );
 
       case 'child-pose':
         return (
           <>
-            <line x1="16" y1="102" x2="144" y2="102" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Curled hips back on heels, arms stretched forward/left */}
-            <path d="M36 98 Q46 70 76 76 L94 86" fill="none" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            <circle cx="98" cy="89" r="7.5" fill={strokeMain} />
-            <line x1="92" y1="90" x2="136" y2="96" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <path d="M116 80 Q128 80 134 88" fill="none" stroke={accent} strokeWidth="2.2" strokeLinecap="round" />
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">امشي بإيديك شمال لفك اليمين</text>
+            <path d="M20 62 Q28 44 46 48 L56 54" stroke={body} strokeWidth="2.8" strokeLinecap="round" fill="none" />
+            <circle cx="60" cy="56" r="4.5" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="56" y1="57" x2="82" y2="61" stroke={accent} strokeWidth="2.6" strokeLinecap="round" />
           </>
         );
 
       case 'cat-cow':
         return (
           <>
-            <line x1="16" y1="104" x2="144" y2="104" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="110" cy="60" r="7.5" fill={strokeMain} />
-            {/* Arched cat curve + dashed cow curve */}
-            <path d="M52 62 Q76 42 100 62" fill="none" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <path d="M52 62 Q76 74 100 62" fill="none" stroke={accent} strokeWidth="2.5" strokeDasharray="4 3" strokeLinecap="round" />
-            <line x1="100" y1="62" x2="100" y2="102" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" />
-            <polyline points="52,62 52,102 36,102" fill="none" stroke={strokeMain} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="122" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">حركة هادية مع الشهيق والزفير</text>
+            <circle cx="66" cy="38" r="4.5" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M30 40 Q46 27 60 40" stroke={body} strokeWidth="2.8" strokeLinecap="round" fill="none" />
+            <path d="M30 40 Q46 49 60 40" stroke={accent} strokeWidth="2" strokeDasharray="3 3" strokeLinecap="round" fill="none" />
+            <line x1="60" y1="40" x2="60" y2="65" stroke={body} strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="30" y1="40" x2="30" y2="65" stroke={body} strokeWidth="2.4" strokeLinecap="round" />
           </>
         );
 
       case 'wall-slide':
         return (
           <>
-            <line x1="54" y1="14" x2="54" y2="108" stroke="#A8A29E" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="68" cy="28" r="8" fill={strokeMain} />
-            <line x1="66" y1="38" x2="66" y2="74" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="66" y1="74" x2="74" y2="106" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" />
-            <polyline points="66,46 62,38 58,20" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M88 54 L88 26 M83 31 L88 25 L93 31" fill="none" stroke={accent} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">المدى المريح للكتف الشمال بس</text>
+            <line x1="32" y1="10" x2="32" y2="68" stroke={body} strokeWidth="2" opacity="0.28" strokeLinecap="round" />
+            <circle cx="42" cy="18" r="4.6" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M41 24 L41 47 L46 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" fill="none" />
+            <path d="M41 30 L37 24 L35 12" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </>
         );
 
@@ -311,53 +201,40 @@ export default function ExerciseIllustration({ type, compact = false }) {
       case 'thread-needle':
         return (
           <>
-            <line x1="16" y1="102" x2="144" y2="102" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="96" cy="84" r="8" fill={strokeMain} />
-            <line x1="88" y1="88" x2="36" y2="94" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="82" y1="86" x2="122" y2="86" stroke={strokeMain} strokeWidth="4" strokeLinecap="round" />
-            <line x1="82" y1="86" x2="58" y2="48" stroke={accent} strokeWidth="4.5" strokeLinecap="round" />
-            <path d="M112 72 Q96 42 68 46" fill="none" stroke={accent} strokeWidth="2.2" strokeDasharray="4 3" />
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">فتح الصدر وتحرير نص الضهر</text>
+            <circle cx="58" cy="54" r="4.5" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="52" y1="57" x2="22" y2="60" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <line x1="48" y1="55" x2="74" y2="55" stroke={body} strokeWidth="2.2" strokeLinecap="round" opacity="0.6" />
+            <line x1="48" y1="55" x2="34" y2="30" stroke={accent} strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M68 46 Q57 26 40 29" stroke={accent} strokeWidth="1.8" strokeDasharray="3 2" fill="none" />
           </>
         );
 
       case 'crocodile':
         return (
           <>
-            <line x1="16" y1="98" x2="144" y2="98" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="114" cy="86" r="8" fill={strokeMain} />
-            <line x1="104" y1="91" x2="24" y2="94" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            {/* Breathing wave rings */}
-            <path d="M62 76 Q74 66 86 76" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M56 64 Q74 50 92 64" fill="none" stroke={accent} strokeWidth="2" opacity="0.6" strokeLinecap="round" />
-            <text x="80" y="118" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">شهيق ٤ ث للبطن · زفير ٦ ث</text>
+            <circle cx="69" cy="56" r="4.5" stroke={body} strokeWidth="2.4" fill="none" />
+            <line x1="63" y1="59" x2="16" y2="61" stroke={body} strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M36 48 Q45 40 54 48" stroke={accent} strokeWidth="2.2" strokeLinecap="round" fill="none" />
+            <path d="M32 39 Q45 29 58 39" stroke={accent} strokeWidth="1.8" opacity="0.55" strokeLinecap="round" fill="none" />
           </>
         );
 
       case 'wipers':
         return (
           <>
-            <line x1="16" y1="102" x2="144" y2="102" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="32" cy="94" r="8" fill={strokeMain} />
-            <line x1="42" y1="96" x2="92" y2="96" stroke={strokeMain} strokeWidth="6" strokeLinecap="round" />
-            <polyline points="92,96 106,68 118,98" fill="none" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M88 56 Q106 46 124 56" fill="none" stroke={accent} strokeWidth="2.5" strokeLinecap="round" />
-            <text x="80" y="120" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">حركة ناعمة يمين وشمال</text>
+            <circle cx="19" cy="58" r="4.5" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M25 60 L54 60 L64 42 L72 62" stroke={body} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <path d="M52 34 Q64 26 76 34" stroke={accent} strokeWidth="2.2" strokeLinecap="round" fill="none" />
           </>
         );
 
       case 'around-world':
         return (
           <>
-            <line x1="24" y1="108" x2="136" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="80" cy="22" r="8.5" fill={strokeMain} />
-            <line x1="80" y1="32" x2="80" y2="70" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="80" y1="70" x2="72" y2="106" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" />
-            <line x1="80" y1="70" x2="88" y2="106" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" />
-            {/* Orbiting KB around waist */}
-            <ellipse cx="80" cy="64" rx="36" ry="12" fill="none" stroke={accent} strokeWidth="2.2" strokeDasharray="5 3" />
-            <circle cx="114" cy="64" r="7" fill={strokeDark} />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">جذعك ثابت زي الصخر</text>
+            <circle cx="48" cy="14" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M48 20 L48 45 L44 68 M48 45 L52 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" fill="none" />
+            <ellipse cx="48" cy="40" rx="22" ry="7.5" stroke={accent} strokeWidth="2" strokeDasharray="4 3" fill="none" />
+            <circle cx="69" cy="40" r="4.5" fill={accent} />
           </>
         );
 
@@ -365,13 +242,10 @@ export default function ExerciseIllustration({ type, compact = false }) {
       case 'kickback':
         return (
           <>
-            <line x1="20" y1="108" x2="140" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="106" cy="40" r="8" fill={strokeMain} />
-            <line x1="98" y1="45" x2="60" y2="60" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <polyline points="60,60 66,84 64,106" fill="none" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-            <polyline points="90,48 76,60 52,50" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="48" cy="48" r="5.5" fill={strokeDark} />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">وزن خفيف · تحكم كامل</text>
+            <circle cx="64" cy="24" r="4.6" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M58 27 L36 37 L40 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <path d="M54 29 L45 37 L29 31" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <circle cx="26" cy="30" r="3.6" fill={accent} />
           </>
         );
 
@@ -379,15 +253,10 @@ export default function ExerciseIllustration({ type, compact = false }) {
       default:
         return (
           <>
-            <line x1="20" y1="108" x2="140" y2="108" stroke={floor} strokeWidth="2.5" strokeLinecap="round" />
-            <circle cx="80" cy="24" r="8.5" fill={strokeMain} />
-            <line x1="80" y1="34" x2="80" y2="70" stroke={strokeMain} strokeWidth="5.5" strokeLinecap="round" />
-            <line x1="80" y1="70" x2="74" y2="106" stroke={strokeMain} strokeWidth="5" strokeLinecap="round" />
-            {/* High knee march */}
-            <polyline points="80,70 104,68 104,92" fill="none" stroke={accent} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            <polyline points="80,44 62,56 54,44" fill="none" stroke={strokeMain} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-            <polyline points="80,44 98,54 108,42" fill="none" stroke={accent} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="80" y="124" textAnchor="middle" fontSize="9.5" fill="#57534E" fontWeight="700">نشاط عالي · بدون أي نطّ</text>
+            <circle cx="48" cy="15" r="4.8" stroke={body} strokeWidth="2.4" fill="none" />
+            <path d="M48 21 L48 45 L44 68" stroke={body} strokeWidth="2.6" strokeLinecap="round" fill="none" />
+            <path d="M48 45 L62 43 L62 58" stroke={accent} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <path d="M48 28 L36 36 M48 28 L60 35" stroke={body} strokeWidth="2.3" strokeLinecap="round" fill="none" />
           </>
         );
     }
@@ -395,17 +264,18 @@ export default function ExerciseIllustration({ type, compact = false }) {
 
   return (
     <svg
-      viewBox={compact ? '12 10 136 102' : '0 0 160 132'}
+      viewBox="0 0 96 76"
       role="img"
-      aria-label="رسم توضيحي لوضع التمرين الصحيح"
+      aria-label="رسم توضيحي للتمرين"
       style={{
         display: 'block',
         width: '100%',
-        maxWidth: compact ? 64 : 165,
+        maxWidth: compact ? 42 : 124,
         height: 'auto',
       }}
     >
-      {renderScene()}
+      <line x1="10" y1="69" x2="86" y2="69" stroke="currentColor" strokeOpacity="0.14" strokeWidth="1.8" strokeLinecap="round" />
+      {renderPaths()}
     </svg>
   );
 }

@@ -1,30 +1,19 @@
-import React, { useRef, useState } from 'react';
-import {
-  Award,
-  Download,
-  Plus,
-  Scale,
-  Target,
-  Trash2,
-  TrendingDown,
-  Upload,
-  X,
-} from 'lucide-react';
+import React, { useState } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { MILESTONES, USER_PROFILE, WORKOUT_DAYS } from '../data/planData';
 import {
-  exportStateAsJson,
   getExerciseLastSession,
   getLatestWeightStats,
   getTodayKey,
 } from '../utils/storage';
 
-function WeightTrendChart({ entries }) {
-  const width = 620;
-  const height = 200;
-  const padL = 42;
-  const padR = 20;
+function MinimalWeightChart({ entries }) {
+  const width = 600;
+  const height = 190;
+  const padL = 38;
+  const padR = 16;
   const padT = 18;
-  const padB = 32;
+  const padB = 30;
 
   const weights = entries.map((e) => e.weightKg);
   const minW = Math.min(92, ...weights) - 2;
@@ -44,68 +33,66 @@ function WeightTrendChart({ entries }) {
   const targetBottomY = mapY(USER_PROFILE.targetWeightMin);
 
   return (
-    <div className="chart-box">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        style={{ width: '100%', height: 'auto', display: 'block' }}
-        role="img"
-        aria-label="رسم بياني لتقدم الوزن"
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ width: '100%', height: 'auto', display: 'block' }}
+      role="img"
+      aria-label="منحنى تقدم الوزن"
+    >
+      <rect
+        x={padL}
+        y={targetTopY}
+        width={width - padL - padR}
+        height={Math.max(18, targetBottomY - targetTopY)}
+        fill="var(--emerald)"
+        opacity="0.12"
+        rx="6"
+      />
+      <text
+        x={(padL + (width - padR)) / 2}
+        y={targetTopY + 13}
+        textAnchor="middle"
+        fontSize="10"
+        fill="var(--emerald)"
+        fontWeight="600"
       >
-        <rect
-          x={padL}
-          y={targetTopY}
-          width={width - padL - padR}
-          height={Math.max(18, targetBottomY - targetTopY)}
-          fill="#DCFCE7"
-          opacity="0.78"
-          rx="4"
-        />
-        <text
-          x={(padL + (width - padR)) / 2}
-          y={targetTopY + 13}
-          textAnchor="middle"
-          fontSize="10"
-          fill="#15803D"
-          fontWeight="700"
-        >
-          هدف ٦ شهور (٩٤–١٠٠ كجم)
-        </text>
+        هدف ٦ شهور (٩٤–١٠٠ كجم)
+      </text>
 
-        {[112, 106, 100, 94].map((val) => {
-          const y = mapY(val);
-          return (
-            <g key={val}>
-              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#E8E3D9" strokeDasharray="3 3" />
-              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="#78716C" fontWeight="700">
-                {val}
+      {[112, 106, 100, 94].map((val) => {
+        const y = mapY(val);
+        return (
+          <g key={val}>
+            <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="var(--hairline)" strokeDasharray="3 3" />
+            <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="var(--quiet)" fontWeight="600">
+              {val}
+            </text>
+          </g>
+        );
+      })}
+
+      {entries.length > 1 && (
+        <path d={pathD} fill="none" stroke="var(--emerald)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+
+      {entries.map((e, i) => {
+        const cx = mapX(i);
+        const cy = mapY(e.weightKg);
+        return (
+          <g key={e.id || i}>
+            <circle cx={cx} cy={cy} r="5" fill="var(--surface)" stroke="var(--emerald)" strokeWidth="2.8" />
+            <text x={cx} y={cy - 10} textAnchor="middle" fontSize="10" fill="var(--ink)" fontWeight="700">
+              {e.weightKg}
+            </text>
+            {(i === 0 || i === entries.length - 1 || entries.length <= 6) && (
+              <text x={cx} y={height - 8} textAnchor="middle" fontSize="9.5" fill="var(--quiet)">
+                {e.date.slice(5)}
               </text>
-            </g>
-          );
-        })}
-
-        {entries.length > 1 && (
-          <path d={pathD} fill="none" stroke="#0F6B56" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        )}
-
-        {entries.map((e, i) => {
-          const cx = mapX(i);
-          const cy = mapY(e.weightKg);
-          return (
-            <g key={e.id || i}>
-              <circle cx={cx} cy={cy} r="5.5" fill="#FFFFFF" stroke="#0F6B56" strokeWidth="3" />
-              <text x={cx} y={cy - 10} textAnchor="middle" fontSize="10" fill="#1C1917" fontWeight="800">
-                {e.weightKg}
-              </text>
-              {(i === 0 || i === entries.length - 1 || entries.length <= 6) && (
-                <text x={cx} y={height - 10} textAnchor="middle" fontSize="9.5" fill="#78716C">
-                  {e.date.slice(5)}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
-    </div>
+            )}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -113,14 +100,12 @@ export default function ProgressTab({
   state,
   onAddBodyEntry,
   onDeleteBodyEntry,
-  onImportState,
+  onOpenSettings,
   onShowToast,
 }) {
   const weightStats = getLatestWeightStats(state.bodyEntries);
-  const fileInputRef = useRef(null);
-
-  const [subTab, setSubTab] = useState('milestones'); // 'milestones' | 'history'
-  const [formOpen, setFormOpen] = useState(false);
+  const [subTab, setSubTab] = useState('milestones');
+  const [modalOpen, setModalOpen] = useState(false);
 
   const [date, setDate] = useState(getTodayKey());
   const [weightKg, setWeightKg] = useState(String(weightStats.current));
@@ -132,11 +117,18 @@ export default function ProgressTab({
 
   const benchmarks = WORKOUT_DAYS.flatMap((d) => d.exercises).filter((e) => e.benchmark);
 
+  const latestWaist = (() => {
+    const withWaist = [...state.bodyEntries]
+      .filter((e) => e.waistCm)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return withWaist.length > 0 ? `${withWaist[withWaist.length - 1].waistCm} سم` : '—';
+  })();
+
   const handleSubmit = (ev) => {
     ev.preventDefault();
     const w = parseFloat(weightKg);
     if (Number.isNaN(w) || w < 40 || w > 250) {
-      onShowToast('اكتب وزن صحيح بالكيلو (مثلاً ١١١.٥)');
+      onShowToast('اكتب وزن صحيح بالكيلو');
       return;
     }
     onAddBodyEntry({
@@ -151,360 +143,234 @@ export default function ProgressTab({
     });
     setWaistCm('');
     setNotes('');
-    setFormOpen(false);
-    onShowToast('تم تسجيل قياساتك بنجاح ✓');
+    setModalOpen(false);
+    onShowToast('تم حفظ قياساتك ✓');
   };
-
-  const handleImportFile = (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!parsed || typeof parsed !== 'object' || !parsed.dailyLogs) {
-          throw new Error('invalid');
-        }
-        onImportState(parsed);
-        onShowToast('تم استرجاع نسختك الاحتياطية بنجاح ✓');
-      } catch {
-        onShowToast('الملف ده مش نسخة احتياطية صالحة للتطبيق');
-      }
-    };
-    reader.readAsText(file);
-    ev.target.value = '';
-  };
-
-  const latestWaist = (() => {
-    const withWaist = [...state.bodyEntries]
-      .filter((e) => e.waistCm)
-      .sort((a, b) => a.date.localeCompare(b.date));
-    return withWaist.length > 0 ? `${withWaist[withWaist.length - 1].waistCm} سم` : 'لسه';
-  })();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Clean Top Weight & Chart Card */}
-      <section className="card">
-        <div className="card-header" style={{ marginBottom: 12 }}>
+      {/* Weight Hero + Chart */}
+      <section className="q-card">
+        <div className="q-section-head" style={{ marginBottom: 16 }}>
           <div>
-            <h2 className="card-title">
-              <TrendingDown size={19} color="#0F6B56" /> تقدّم وزنك ومقاساتك
-            </h2>
-            <p className="card-subtitle">
-              متوسط آخر ٧ قياسات: <strong className="num">{weightStats.weeklyAvg} كجم</strong> · التغيير:{' '}
-              <strong className="num">
-                {weightStats.deltaFromStart > 0 ? '+' : ''}
-                {weightStats.deltaFromStart} كجم
-              </strong>{' '}
-              · الوسط: <strong className="num">{latestWaist}</strong>
+            <p className="q-quiet">متوسط آخر ٧ قياسات</p>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+              <span className="num" style={{ fontSize: '2rem', fontWeight: 700, lineHeight: 1.15 }}>
+                {weightStats.weeklyAvg}
+              </span>
+              <span className="q-quiet">كجم</span>
+              {weightStats.deltaFromStart !== 0 && (
+                <span className="q-pill q-pill-emerald num">
+                  {weightStats.deltaFromStart > 0 ? '+' : ''}
+                  {weightStats.deltaFromStart} كجم
+                </span>
+              )}
+            </div>
+            <p className="q-quiet" style={{ marginTop: 3 }}>
+              آخر مقاس وسط: <strong className="num">{latestWaist}</strong>
             </p>
           </div>
 
-          <button
-            type="button"
-            className={`btn btn-sm ${formOpen ? 'btn-secondary' : 'btn-primary'}`}
-            onClick={() => setFormOpen((o) => !o)}
-          >
-            {formOpen ? <X size={15} /> : <Plus size={15} />}
-            {formOpen ? 'إغلاق النموذج' : 'سجّل قياس جديد'}
+          <button type="button" className="q-btn q-btn-primary q-btn-sm" onClick={() => setModalOpen(true)}>
+            <Plus size={15} /> سجّل قياس
           </button>
         </div>
 
-        {/* Collapsible Focused Log Form */}
-        {formOpen && (
-          <form
-            onSubmit={handleSubmit}
-            style={{
-              background: '#f7f5f0',
-              border: '1px solid #e8e3d9',
-              borderRadius: 14,
-              padding: 14,
-              marginBottom: 16,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-          >
-            <div className="grid-3" style={{ gap: 10, alignItems: 'end' }}>
+        <MinimalWeightChart entries={weightStats.entries} />
+      </section>
+
+      {/* Clean 2-Segment Switcher */}
+      <div className="q-segmented">
+        <button
+          type="button"
+          className={`q-seg-btn ${subTab === 'milestones' ? 'active' : ''}`}
+          onClick={() => setSubTab('milestones')}
+        >
+          القوة والمحطات
+        </button>
+        <button
+          type="button"
+          className={`q-seg-btn ${subTab === 'history' ? 'active' : ''}`}
+          onClick={() => setSubTab('history')}
+        >
+          السجل والنسخ
+        </button>
+      </div>
+
+      {/* Milestones & Strength */}
+      {subTab === 'milestones' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <section className="q-card">
+            <h2 className="q-section-title" style={{ marginBottom: 12 }}>
+              أرقامك القياسية في القوة
+            </h2>
+            <div className="q-list">
+              {benchmarks.map((ex) => {
+                const last = getExerciseLastSession(state.exerciseHistory, ex.id);
+                const maxW = last ? Math.max(...last.sets.map((s) => Number(s.weight) || 0)) : null;
+                return (
+                  <div key={ex.id} className="q-list-row">
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{ex.nameAr}</div>
+                      <div className="q-quiet">{last ? `آخر مرة: ${last.date}` : 'لسه متسجّلش'}</div>
+                    </div>
+                    <strong className="num" style={{ color: last ? 'var(--emerald)' : 'var(--quiet)' }}>
+                      {last ? (maxW ? `${maxW} كجم` : 'وزن جسم') : '—'}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="q-card">
+            <h2 className="q-section-title" style={{ marginBottom: 12 }}>
+              محطات الـ ٦ شهور
+            </h2>
+            <div className="q-list">
+              {MILESTONES.map((m) => {
+                const reached =
+                  state.currentWeek >= m.month * 4 || weightStats.weeklyAvg <= m.targetWeight;
+                return (
+                  <div key={m.month} className="q-list-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ fontSize: '0.9rem' }}>{m.title}</strong>
+                      <span className={`q-pill ${reached ? 'q-pill-emerald' : 'q-pill-subtle'}`}>
+                        {m.weightRange}
+                      </span>
+                    </div>
+                    <p className="q-quiet">{m.summary}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* History & Backup */}
+      {subTab === 'history' && (
+        <section className="q-card">
+          <div className="q-section-head">
+            <h2 className="q-section-title">سجل قياساتك</h2>
+            <button type="button" className="q-btn q-btn-subtle q-btn-sm" onClick={onOpenSettings}>
+              تصدير / استيراد نسخة
+            </button>
+          </div>
+
+          <div className="q-table-wrap">
+            <table className="q-table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الوزن</th>
+                  <th>الوسط</th>
+                  <th>كتف / ضهر</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...state.bodyEntries]
+                  .sort((a, b) => b.date.localeCompare(a.date))
+                  .map((e) => (
+                    <tr key={e.id}>
+                      <td className="num">{e.date}</td>
+                      <td className="num">
+                        <strong>{e.weightKg} كجم</strong>
+                      </td>
+                      <td className="num">{e.waistCm ? `${e.waistCm} سم` : '—'}</td>
+                      <td className="num">
+                        {e.shoulderPain ?? '—'} / {e.backTightness ?? '—'}
+                      </td>
+                      <td>
+                        {e.id !== 'baseline' && (
+                          <button
+                            type="button"
+                            aria-label="حذف"
+                            onClick={() => onDeleteBodyEntry(e.id)}
+                            style={{ color: 'var(--red)', padding: 4 }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Clean Modal Sheet for Adding New Body Check-In */}
+      {modalOpen && (
+        <div
+          className="q-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="تسجيل قياس جديد"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModalOpen(false);
+          }}
+        >
+          <form className="q-sheet" onSubmit={handleSubmit}>
+            <div className="q-section-head" style={{ marginBottom: 0 }}>
+              <h2 className="q-section-title" style={{ fontSize: '1.05rem' }}>
+                سجّل قياس الصبح
+              </h2>
+              <button type="button" className="q-icon-btn" aria-label="إغلاق" onClick={() => setModalOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="q-grid-3">
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  التاريخ
-                </label>
-                <input
-                  type="date"
-                  className="input-field"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>التاريخ</label>
+                <input type="date" className="q-input" value={date} onChange={(e) => setDate(e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  الوزن الصباحي (كجم) *
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  required
-                  className="input-field"
-                  value={weightKg}
-                  onChange={(e) => setWeightKg(e.target.value)}
-                />
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الوزن (كجم) *</label>
+                <input type="number" step="0.1" required className="q-input" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  الوسط (سم)
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  placeholder="عند السرة"
-                  className="input-field"
-                  value={waistCm}
-                  onChange={(e) => setWaistCm(e.target.value)}
-                />
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الوسط (سم)</label>
+                <input type="number" step="0.5" placeholder="اختياري" className="q-input" value={waistCm} onChange={(e) => setWaistCm(e.target.value)} />
               </div>
             </div>
 
-            <div className="grid-3" style={{ gap: 10, alignItems: 'end' }}>
+            <div className="q-grid-3">
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  الكتف الشمال (٠–١٠)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="10"
-                  className="input-field"
-                  value={shoulderPain}
-                  onChange={(e) => setShoulderPain(e.target.value)}
-                />
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الكتف (٠–١٠)</label>
+                <input type="number" min="0" max="10" className="q-input" value={shoulderPain} onChange={(e) => setShoulderPain(e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  يمين الضهر (٠–١٠)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="10"
-                  className="input-field"
-                  value={backTightness}
-                  onChange={(e) => setBackTightness(e.target.value)}
-                />
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الضهر (٠–١٠)</label>
+                <input type="number" min="0" max="10" className="q-input" value={backTightness} onChange={(e) => setBackTightness(e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: 4 }}>
-                  الطاقة (١–٥)
-                </label>
-                <select
-                  className="input-field"
-                  value={energy}
-                  onChange={(e) => setEnergy(e.target.value)}
-                >
-                  <option value="5">٥ — عالية 🔥</option>
-                  <option value="4">٤ — نشيط</option>
-                  <option value="3">٣ — عادي</option>
-                  <option value="2">٢ — تعبان شوية</option>
-                  <option value="1">١ — مرهق</option>
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الطاقة</label>
+                <select className="q-input" value={energy} onChange={(e) => setEnergy(e.target.value)}>
+                  <option value="5">٥ عالية</option>
+                  <option value="4">٤ حلوة</option>
+                  <option value="3">٣ عادية</option>
+                  <option value="2">٢ قليلة</option>
+                  <option value="1">١ مرهق</option>
                 </select>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <input
-                type="text"
-                className="input-field"
-                style={{ flex: 1, minWidth: 200 }}
-                placeholder="ملاحظة سريعة (اختياري: البنطلون وسع، ضهري أريح...)"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-              <button type="submit" className="btn btn-primary">
-                احفظ القياس
-              </button>
-            </div>
+            <input
+              type="text"
+              className="q-input"
+              placeholder="ملاحظة سريعة (اختياري)"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+
+            <button type="submit" className="q-btn q-btn-primary q-btn-full">
+              حفظ القياس
+            </button>
           </form>
-        )}
-
-        <WeightTrendChart entries={weightStats.entries} />
-      </section>
-
-      {/* Clean 2-Tab Sub-Navigation */}
-      <div className="segmented" role="tablist" aria-label="أقسام التقدم">
-        <button
-          type="button"
-          className={`segmented-btn ${subTab === 'milestones' ? 'active' : ''}`}
-          onClick={() => setSubTab('milestones')}
-        >
-          <Award size={15} /> القوة ومحطات الـ ٦ شهور
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${subTab === 'history' ? 'active' : ''}`}
-          onClick={() => setSubTab('history')}
-        >
-          <Scale size={15} /> السجل والنسخ الاحتياطي
-        </button>
-      </div>
-
-      {/* Sub-Tab 1: Strength Benchmarks + 6-Month Milestones */}
-      {subTab === 'milestones' && (
-        <>
-          <section className="card">
-            <div className="card-header" style={{ marginBottom: 12 }}>
-              <div>
-                <h3 className="card-title">
-                  <Target size={18} color="#C85A32" /> أرقامك القياسية في التمارين الأساسية
-                </h3>
-                <p className="card-subtitle">تتحدث تلقائياً لما تسجّل أوزانك في تاب "التمرين"</p>
-              </div>
-            </div>
-
-            <div className="grid-4">
-              {benchmarks.map((ex) => {
-                const last = getExerciseLastSession(state.exerciseHistory, ex.id);
-                const maxWeight = last
-                  ? Math.max(...last.sets.map((s) => Number(s.weight) || 0))
-                  : null;
-                return (
-                  <div key={ex.id} className="stat-tile" style={{ background: '#f7f5f0' }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.86rem' }}>{ex.nameAr}</div>
-                    <div className="stat-value num" style={{ color: '#0F6B56', marginTop: 4 }}>
-                      {last ? (maxWeight ? `${maxWeight} كجم` : 'وزن جسم') : 'لسه'}
-                    </div>
-                    <div className="stat-hint">
-                      {last ? `آخر مرة: ${last.date}` : 'سجّله من التمرين'}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="card-header" style={{ marginBottom: 12 }}>
-              <h3 className="card-title">محطات الإنجاز (شهر بشهر)</h3>
-            </div>
-            <div className="grid-3">
-              {MILESTONES.map((m) => {
-                const reached = state.currentWeek >= m.month * 4 || weightStats.weeklyAvg <= m.targetWeight;
-                return (
-                  <div
-                    key={m.month}
-                    style={{
-                      background: reached ? '#edf6f2' : '#f7f5f0',
-                      border: `1px solid ${reached ? '#9ed4c1' : '#e8e3d9'}`,
-                      borderRadius: 14,
-                      padding: 14,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <strong style={{ fontSize: '0.9rem' }}>{m.title}</strong>
-                      <span className={`pill ${reached ? 'pill-green' : 'pill-neutral'}`}>
-                        {m.weightRange}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F6B56', marginBottom: 4 }}>
-                      الوسط: {m.waistDelta}
-                    </div>
-                    <p style={{ margin: 0, fontSize: '0.8rem', color: '#57534E' }}>{m.summary}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </>
-      )}
-
-      {/* Sub-Tab 2: History Table + Backup */}
-      {subTab === 'history' && (
-        <div className="grid-2">
-          <section className="card">
-            <div className="card-header" style={{ marginBottom: 10 }}>
-              <h3 className="card-title">سجل قياساتك</h3>
-            </div>
-            <div className="table-wrap">
-              <table className="clean-table">
-                <thead>
-                  <tr>
-                    <th>التاريخ</th>
-                    <th>الوزن</th>
-                    <th>الوسط</th>
-                    <th>كتف/ضهر</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...state.bodyEntries]
-                    .sort((a, b) => b.date.localeCompare(a.date))
-                    .map((e) => (
-                      <tr key={e.id}>
-                        <td className="num">{e.date}</td>
-                        <td className="num">
-                          <strong>{e.weightKg} كجم</strong>
-                        </td>
-                        <td className="num">{e.waistCm ? `${e.waistCm} سم` : '—'}</td>
-                        <td className="num">
-                          {e.shoulderPain ?? '—'} / {e.backTightness ?? '—'}
-                        </td>
-                        <td>
-                          {e.id !== 'baseline' && (
-                            <button
-                              type="button"
-                              aria-label="حذف القياس"
-                              onClick={() => onDeleteBodyEntry(e.id)}
-                              style={{ color: '#B91C1C', padding: 4 }}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className="card card-tint">
-            <div className="card-header" style={{ marginBottom: 12 }}>
-              <div>
-                <h3 className="card-title">نسخة احتياطية لبياناتك</h3>
-                <p className="card-subtitle">
-                  بياناتك محفوظة تلقائياً على جهازك. نزّل نسخة احتياطية كل فترة عشان متضيعش أو تنقلها لموبايل تاني.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  exportStateAsJson(state);
-                  onShowToast('تم تنزيل ملف النسخة الاحتياطية ✓');
-                }}
-              >
-                <Download size={15} /> تصدير نسخة (JSON)
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload size={15} /> استيراد نسخة
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json"
-                style={{ display: 'none' }}
-                onChange={handleImportFile}
-              />
-            </div>
-          </section>
         </div>
       )}
     </div>

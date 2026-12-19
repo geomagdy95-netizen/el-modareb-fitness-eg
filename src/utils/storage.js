@@ -24,6 +24,7 @@ export function createDefaultState() {
   const today = getTodayKey();
   return {
     version: 1,
+    theme: 'light',
     startDate: today,
     currentWeek: 1,
     ramadanMode: false,

@@ -1,0 +1,329 @@
+import React, { useRef, useState } from 'react';
+import {
+  Clock,
+  Download,
+  Moon,
+  ShieldAlert,
+  Sun,
+  Upload,
+  X,
+} from 'lucide-react';
+import { EMERGENCY_BACK_ROUTINE, USER_PROFILE } from '../data/planData';
+import { exportStateAsJson, getTrafficLight } from '../utils/storage';
+import ExerciseIllustration from './ExerciseIllustration';
+
+export default function CoachSheet({
+  open,
+  initialSection = 'back',
+  state,
+  onClose,
+  onToggleTheme,
+  onToggleRamadan,
+  onChangeWeek,
+  onUpdateEquipment,
+  onImportState,
+  onStartTimer,
+  onShowToast,
+}) {
+  const [section, setSection] = useState(initialSection);
+  const [testPain, setTestPain] = useState(2);
+  const [dbMin, setDbMin] = useState(String(state.equipment.dbMinKg));
+  const [dbMax, setDbMax] = useState(String(state.equipment.dbMaxKg));
+  const [kbWeight, setKbWeight] = useState(String(state.equipment.kettlebellKg));
+  const fileInputRef = useRef(null);
+
+  React.useEffect(() => {
+    if (open) setSection(initialSection);
+  }, [open, initialSection]);
+
+  if (!open) return null;
+
+  const light = getTrafficLight(testPain);
+  const kbVal = Math.max(4, Number(kbWeight) || 12);
+  const clampDb = (val) => {
+    const minV = Math.max(1, Number(dbMin) || 2);
+    const maxV = Math.max(minV, Number(dbMax) || 15);
+    return Math.min(maxV, Math.max(minV, Math.round(val)));
+  };
+
+  const startingWeights = [
+    { name: 'السكوات الأمامي', val: `${Math.min(kbVal, clampDb(kbVal * 0.85))} كجم` },
+    { name: 'الرفعة الرومانية', val: `${clampDb(kbVal * 0.6)} كجم / إيد` },
+    { name: 'تجديف بيد واحدة', val: `${clampDb(kbVal * 0.65)}–${clampDb(kbVal * 0.8)} كجم` },
+    { name: 'ضغط الصدر الأرضي', val: `${clampDb(kbVal * 0.5)} كجم / إيد` },
+    { name: 'مشي الحقيبة', val: `${kbVal} كجم` },
+    { name: 'دوران الكتف الخارجي', val: '١–٢ كجم فقط' },
+  ];
+
+  const handleSaveEquipment = (e) => {
+    e.preventDefault();
+    onUpdateEquipment({
+      dbMinKg: Number(dbMin) || 2,
+      dbMaxKg: Number(dbMax) || 15,
+      kettlebellKg: Number(kbWeight) || 12,
+    });
+    onShowToast('تم حفظ أوزان معداتك ✓');
+  };
+
+  const handleImport = (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!parsed || typeof parsed !== 'object' || !parsed.dailyLogs) {
+          throw new Error('invalid');
+        }
+        onImportState(parsed);
+        onShowToast('تم استرجاع نسختك الاحتياطية ✓');
+      } catch {
+        onShowToast('الملف غير صالح للاستيراد');
+      }
+    };
+    reader.readAsText(file);
+    ev.target.value = '';
+  };
+
+  return (
+    <div
+      className="q-sheet-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="المفاصل والإعدادات"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="q-sheet">
+        <div className="q-section-head" style={{ marginBottom: 0 }}>
+          <div>
+            <h2 className="q-section-title" style={{ fontSize: '1.08rem' }}>
+              المفاصل والإعدادات
+            </h2>
+            <p className="q-quiet">فكّ الضهر، مقياس الألم، أوزانك وتفضيلات التطبيق</p>
+          </div>
+          <button type="button" className="q-icon-btn" aria-label="إغلاق" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="q-segmented">
+          <button
+            type="button"
+            className={`q-seg-btn ${section === 'back' ? 'active' : ''}`}
+            onClick={() => setSection('back')}
+          >
+            فكّ الضهر (٥ د)
+          </button>
+          <button
+            type="button"
+            className={`q-seg-btn ${section === 'pain' ? 'active' : ''}`}
+            onClick={() => setSection('pain')}
+          >
+            مقياس الألم
+          </button>
+          <button
+            type="button"
+            className={`q-seg-btn ${section === 'settings' ? 'active' : ''}`}
+            onClick={() => setSection('settings')}
+          >
+            الإعدادات والمعدات
+          </button>
+        </div>
+
+        {/* Section 1: 5-Min Back Release */}
+        {section === 'back' && (
+          <div className="q-list">
+            {EMERGENCY_BACK_ROUTINE.map((step, i) => (
+              <div key={step.id} className="q-list-row" style={{ alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', gap: 12, flex: 1 }}>
+                  <div className="q-ex-thumb">
+                    <ExerciseIllustration type={step.illustration} compact />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                      {i + 1}. {step.nameAr}
+                    </div>
+                    <p className="q-quiet" style={{ marginTop: 3, lineHeight: 1.5 }}>
+                      {step.cue}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="q-btn q-btn-subtle q-btn-sm"
+                  onClick={() => {
+                    onStartTimer(step.durationSec, step.nameAr);
+                    onClose();
+                  }}
+                >
+                  <Clock size={13} /> {step.durationSec} ث
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Section 2: Traffic-Light Pain Evaluator */}
+        {section === 'pain' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.88rem', fontWeight: 700 }}>درجة الألم أو الشد</span>
+              <span
+                className={`q-pill ${
+                  light.level === 'green'
+                    ? 'q-pill-emerald'
+                    : light.level === 'yellow'
+                    ? 'q-pill-amber'
+                    : 'q-pill-red'
+                }`}
+              >
+                {light.label}
+              </span>
+            </div>
+
+            <input
+              type="range"
+              min="0"
+              max="10"
+              className="q-slider"
+              value={testPain}
+              onChange={(e) => setTestPain(Number(e.target.value))}
+            />
+
+            <div className={light.level === 'red' ? 'q-note-warn' : 'q-note-line'}>
+              {light.advice}
+            </div>
+
+            <div className="q-guide-box">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.86rem', color: 'var(--red)' }}>
+                <ShieldAlert size={16} /> إمتى تراجع أخصائي علاج طبيعي؟
+              </div>
+              <ul className="q-steps">
+                <li>لو ألم الكتف الشمال زاد بعد التمرين أو صحّاك بالليل.</li>
+                <li>لو فيه طقطقة مؤلمة أو ضعف مفاجئ في رفع الذراع.</li>
+                <li>لو شد الضهر بقى ألم حاد أو تنميل نازل في الرجل.</li>
+                <li>لو مفيش تحسن بعد ٣–٤ أسابيع من الالتزام الهادئ.</li>
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* Section 3: Settings, Equipment, Theme, Ramadan, Backup */}
+        {section === 'settings' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="q-list">
+              <div className="q-list-row">
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>مظهر التطبيق</div>
+                  <div className="q-quiet">
+                    {state.theme === 'dark' ? 'الوضع الداكن (Obsidian)' : 'الوضع الفاتح (Alabaster)'}
+                  </div>
+                </div>
+                <button type="button" className="q-btn q-btn-subtle q-btn-sm" onClick={onToggleTheme}>
+                  {state.theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+                  {state.theme === 'dark' ? 'تبديل للفاتح' : 'تبديل للداكن'}
+                </button>
+              </div>
+
+              <div className="q-list-row">
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>وضع رمضان 🌙</div>
+                  <div className="q-quiet">يبدّل الوجبات لإفطار وسحور ويظبّط توقيت التمرين</div>
+                </div>
+                <button
+                  type="button"
+                  className={`q-btn q-btn-sm ${state.ramadanMode ? 'q-btn-emerald' : 'q-btn-subtle'}`}
+                  onClick={onToggleRamadan}
+                >
+                  {state.ramadanMode ? 'مفعّل' : 'تفعيل'}
+                </button>
+              </div>
+
+              <div className="q-list-row">
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>الأسبوع الحالي في الخطة</div>
+                  <div className="q-quiet">يحدد المرحلة وهدف الخطوات تلقائياً</div>
+                </div>
+                <select
+                  aria-label="الأسبوع الحالي"
+                  className="q-input"
+                  style={{ width: 120 }}
+                  value={state.currentWeek}
+                  onChange={(e) => onChangeWeek(Number(e.target.value))}
+                >
+                  {Array.from({ length: USER_PROFILE.totalWeeks }).map((_, idx) => (
+                    <option key={idx + 1} value={idx + 1}>
+                      أسبوع {idx + 1}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Equipment Setup */}
+            <form onSubmit={handleSaveEquipment} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>أوزان معداتك في البيت</div>
+              <div className="q-grid-3">
+                <div>
+                  <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>أخف دامبل</label>
+                  <input type="number" min="1" max="50" className="q-input" value={dbMin} onChange={(e) => setDbMin(e.target.value)} />
+                </div>
+                <div>
+                  <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>أثقل دامبل</label>
+                  <input type="number" min="2" max="60" className="q-input" value={dbMax} onChange={(e) => setDbMax(e.target.value)} />
+                </div>
+                <div>
+                  <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الكيتل بيل</label>
+                  <input type="number" min="4" max="48" className="q-input" value={kbWeight} onChange={(e) => setKbWeight(e.target.value)} />
+                </div>
+              </div>
+              <button type="submit" className="q-btn q-btn-primary q-btn-sm" style={{ alignSelf: 'flex-start' }}>
+                حفظ وتحديث التوصيات
+              </button>
+
+              <div className="q-guide-box" style={{ gap: 6 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>أوزان البداية المقترحة:</div>
+                {startingWeights.map((w, i) => (
+                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                    <span>{w.name}</span>
+                    <strong style={{ color: 'var(--emerald)' }}>{w.val}</strong>
+                  </div>
+                ))}
+              </div>
+            </form>
+
+            {/* Backup */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+              <button
+                type="button"
+                className="q-btn q-btn-subtle q-btn-sm"
+                onClick={() => {
+                  exportStateAsJson(state);
+                  onShowToast('تم تنزيل النسخة الاحتياطية ✓');
+                }}
+              >
+                <Download size={14} /> تصدير نسخة (JSON)
+              </button>
+              <button
+                type="button"
+                className="q-btn q-btn-subtle q-btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={14} /> استيراد نسخة
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json"
+                style={{ display: 'none' }}
+                onChange={handleImport}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

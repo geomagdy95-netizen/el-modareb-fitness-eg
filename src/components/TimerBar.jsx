@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Timer, X } from 'lucide-react';
+import { Pause, Play, Plus, Timer, X } from 'lucide-react';
 
 function playSoftChime() {
   try {
@@ -10,36 +10,33 @@ function playSoftChime() {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(660, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
-    gain.gain.setValueAtTime(0.14, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.16);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.42);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.45);
+    osc.stop(ctx.currentTime + 0.42);
   } catch {
-    // Audio optional
+    // Optional Web Audio chime
   }
 }
 
 export default function TimerBar({
   initialSec = 60,
-  label = 'مؤقّت الراحة والثبات',
+  label = 'راحة',
   autoStartKey = 0,
-  floating = false,
-  onClose = null,
+  onClose,
 }) {
   const [secondsLeft, setSecondsLeft] = useState(initialSec);
-  const [running, setRunning] = useState(false);
+  const [running, setRunning] = useState(true);
   const [activeLabel, setActiveLabel] = useState(label);
   const intervalRef = useRef(null);
 
   useEffect(() => {
-    if (autoStartKey > 0) {
-      setSecondsLeft(initialSec);
-      setActiveLabel(label);
-      setRunning(true);
-    }
+    setSecondsLeft(initialSec);
+    setActiveLabel(label);
+    setRunning(true);
   }, [autoStartKey, initialSec, label]);
 
   useEffect(() => {
@@ -58,85 +55,91 @@ export default function TimerBar({
     return () => clearInterval(intervalRef.current);
   }, [running]);
 
-  const startPreset = (sec, text) => {
-    setSecondsLeft(sec);
-    setActiveLabel(text);
-    setRunning(true);
-  };
-
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const secs = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className={`timer-dock ${floating ? 'timer-floating' : ''}`} aria-label="مؤقت التمرين">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div
+    <div className="q-rest-float" role="status" aria-live="polite" aria-label="مؤقت الراحة">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <Timer size={17} style={{ color: 'var(--emerald)', flexShrink: 0 }} />
+        <span
           style={{
-            width: 36,
-            height: 36,
-            borderRadius: 10,
-            background: 'rgba(142, 240, 211, 0.14)',
-            display: 'grid',
-            placeItems: 'center',
-            color: '#8ef0d3',
+            fontSize: '0.8rem',
+            fontWeight: 600,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
           }}
         >
-          <Timer size={18} />
-        </div>
-        <div>
-          <div style={{ fontSize: '0.75rem', color: '#d6d3d1', fontWeight: 700 }}>{activeLabel}</div>
-          <div className="timer-readout num">
-            {mins}:{secs}
-          </div>
-        </div>
+          {secondsLeft === 0 ? 'الراحة خلصت — يلا المجموعة الجاية!' : activeLabel}
+        </span>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        {[30, 45, 60, 90].map((sec) => (
-          <button
-            key={sec}
-            type="button"
-            className="btn btn-light btn-sm"
-            onClick={() => startPreset(sec, `مؤقّت ${sec} ثانية`)}
-          >
-            {sec} ث
-          </button>
-        ))}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+        <span
+          className="num"
+          style={{
+            fontSize: '1.05rem',
+            fontWeight: 700,
+            color: 'var(--emerald)',
+            minWidth: 48,
+            textAlign: 'center',
+          }}
+        >
+          {mins}:{secs}
+        </span>
 
         <button
           type="button"
-          className="btn btn-accent btn-sm"
+          aria-label="زيادة ١٥ ثانية"
+          onClick={() => setSecondsLeft((s) => s + 15)}
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 999,
+            background: 'rgba(128,128,128,0.22)',
+            display: 'grid',
+            placeItems: 'center',
+          }}
+          title="+١٥ ثانية"
+        >
+          <Plus size={14} />
+        </button>
+
+        <button
+          type="button"
+          aria-label={running ? 'إيقاف مؤقت' : 'تشغيل'}
           onClick={() => {
-            if (secondsLeft === 0) setSecondsLeft(60);
+            if (secondsLeft === 0) setSecondsLeft(initialSec);
             setRunning((r) => !r);
+          }}
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 999,
+            background: 'rgba(128,128,128,0.22)',
+            display: 'grid',
+            placeItems: 'center',
           }}
         >
           {running ? <Pause size={14} /> : <Play size={14} />}
-          {running ? 'إيقاف' : 'ابدأ'}
         </button>
 
         <button
           type="button"
-          className="btn btn-light btn-sm"
-          aria-label="تصفير المؤقت"
-          onClick={() => {
-            setRunning(false);
-            setSecondsLeft(initialSec);
+          aria-label="إغلاق المؤقت"
+          onClick={onClose}
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 999,
+            background: 'rgba(128,128,128,0.22)',
+            display: 'grid',
+            placeItems: 'center',
           }}
         >
-          <RotateCcw size={14} />
+          <X size={14} />
         </button>
-
-        {onClose && (
-          <button
-            type="button"
-            className="btn btn-light btn-sm"
-            aria-label="إغلاق المؤقت"
-            onClick={onClose}
-          >
-            <X size={14} />
-          </button>
-        )}
       </div>
     </div>
   );
