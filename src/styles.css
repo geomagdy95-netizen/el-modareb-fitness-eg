@@ -910,3 +910,288 @@ a {
   from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Animated Biomechanics Preview Stage */
+.q-anim-stage {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.q-anim-meta-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.q-anim-paused * {
+  animation-play-state: paused !important;
+}
+
+.q-anim .anim-squat-body {
+  animation: kSquat 3.4s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+}
+@keyframes kSquat {
+  0%, 10% { transform: translateY(-9px); }
+  52%, 64% { transform: translateY(2px); }
+  92%, 100% { transform: translateY(-9px); }
+}
+
+.q-anim .anim-rdl-hinge {
+  animation: kRdlHinge 3.6s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+}
+@keyframes kRdlHinge {
+  0%, 10% { transform: rotate(4deg); }
+  54%, 64% { transform: rotate(62deg); }
+  92%, 100% { transform: rotate(4deg); }
+}
+.q-anim .anim-rdl-arm {
+  animation: kRdlArm 3.6s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+}
+@keyframes kRdlArm {
+  0%, 10% { transform: rotate(-4deg); }
+  54%, 64% { transform: rotate(-56deg); }
+  92%, 100% { transform: rotate(-4deg); }
+}
+
+.q-anim .anim-bridge-lift {
+  animation: kBridge 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes kBridge {
+  0%, 14% { transform: rotate(18deg); }
+  48%, 68% { transform: rotate(-2deg); }
+  92%, 100% { transform: rotate(18deg); }
+}
+
+.q-anim .anim-row-pull {
+  animation: kRow 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes kRow {
+  0%, 12% { transform: translate(0, 2px) rotate(-6deg); }
+  45%, 60% { transform: translate(-7px, -13px) rotate(14deg); }
+  92%, 100% { transform: translate(0, 2px) rotate(-6deg); }
+}
+
+.q-anim .anim-ytw-lift {
+  animation: kYtw 3.2s ease-in-out infinite;
+}
+@keyframes kYtw {
+  0%, 15% { transform: rotate(6deg); }
+  48%, 66% { transform: rotate(-22deg); }
+  92%, 100% { transform: rotate(6deg); }
+}
+
+.q-anim .anim-curl-arm {
+  animation: kCurl 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes kCurl {
+  0%, 10% { transform: rotate(62deg); }
+  44%, 56% { transform: rotate(-48deg); }
+  92%, 100% { transform: rotate(62deg); }
+}
+
+.q-anim .anim-ext-rot {
+  animation: kExtRot 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes kExtRot {
+  0%, 12% { transform: rotate(-52deg); }
+  46%, 60% { transform: rotate(16deg); }
+  92%, 100% { transform: rotate(-52deg); }
+}
+
+.q-anim .anim-deadbug-arm {
+  animation: kDeadBugArm 3.6s ease-in-out infinite;
+}
+@keyframes kDeadBugArm {
+  0%, 12% { transform: rotate(0deg); }
+  48%, 60% { transform: rotate(56deg); }
+  92%, 100% { transform: rotate(0deg); }
+}
+.q-anim .anim-deadbug-leg {
+  animation: kDeadBugLeg 3.6s ease-in-out infinite;
+}
+@keyframes kDeadBugLeg {
+  0%, 12% { transform: rotate(0deg); }
+  48%, 60% { transform: rotate(-46deg); }
+  92%, 100% { transform: rotate(0deg); }
+}
+
+.q-anim .anim-press-up {
+  animation: kPressUp 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes kPressUp {
+  0%, 16% { transform: translateY(10px); }
+  50%, 62% { transform: translateY(-6px); }
+  92%, 100% { transform: translateY(10px); }
+}
+
+.q-anim .anim-stride-l {
+  animation: kStrideL 1.8s ease-in-out infinite;
+}
+.q-anim .anim-stride-r {
+  animation: kStrideR 1.8s ease-in-out infinite;
+}
+@keyframes kStrideL {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(10deg); }
+}
+@keyframes kStrideR {
+  0%, 100% { transform: rotate(10deg); }
+  50% { transform: rotate(-10deg); }
+}
+
+.q-anim .anim-pushup-body {
+  animation: kPushup 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes kPushup {
+  0%, 12% { transform: rotate(0deg); }
+  52%, 62% { transform: rotate(11deg); }
+  92%, 100% { transform: rotate(0deg); }
+}
+
+.q-anim .anim-breath-pulse {
+  animation: kBreath 4s ease-in-out infinite;
+}
+@keyframes kBreath {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  45% { opacity: 0.85; transform: scale(1.18); }
+}
+
+.q-anim .anim-birddog-arm {
+  animation: kBirdArm 3.8s ease-in-out infinite;
+}
+.q-anim .anim-birddog-leg {
+  animation: kBirdLeg 3.8s ease-in-out infinite;
+}
+@keyframes kBirdArm {
+  0%, 14% { transform: rotate(52deg); }
+  44%, 68% { transform: rotate(0deg); }
+  92%, 100% { transform: rotate(52deg); }
+}
+@keyframes kBirdLeg {
+  0%, 14% { transform: rotate(-52deg); }
+  44%, 68% { transform: rotate(0deg); }
+  92%, 100% { transform: rotate(-52deg); }
+}
+
+.q-anim .anim-reach-glide {
+  animation: kReach 4s ease-in-out infinite;
+}
+@keyframes kReach {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(5px); }
+}
+
+.q-anim .anim-catcow-arch {
+  animation: kCatCow 4s ease-in-out infinite;
+}
+@keyframes kCatCow {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(-0.75); }
+}
+
+.q-anim .anim-wall-glide {
+  animation: kWallGlide 3.4s ease-in-out infinite;
+}
+@keyframes kWallGlide {
+  0%, 12% { transform: translateY(8px); }
+  50%, 62% { transform: translateY(-5px); }
+  92%, 100% { transform: translateY(8px); }
+}
+
+.q-anim .anim-openbook-sweep {
+  animation: kOpenBook 4.2s ease-in-out infinite;
+}
+@keyframes kOpenBook {
+  0%, 14% { transform: rotate(0deg); }
+  48%, 64% { transform: rotate(-122deg); }
+  92%, 100% { transform: rotate(0deg); }
+}
+
+.q-anim .anim-wiper-sway {
+  animation: kWiper 3.6s ease-in-out infinite;
+}
+@keyframes kWiper {
+  0%, 100% { transform: rotate(-16deg); }
+  50% { transform: rotate(16deg); }
+}
+
+.q-anim .anim-orbit-kb {
+  animation: kOrbitKb 3.2s linear infinite;
+}
+@keyframes kOrbitKb {
+  0% { transform: translate(22px, 0); }
+  25% { transform: translate(0, 7.5px); }
+  50% { transform: translate(-22px, 0); }
+  75% { transform: translate(0, -7.5px); }
+  100% { transform: translate(22px, 0); }
+}
+
+.q-anim .anim-kick-sweep {
+  animation: kKick 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes kKick {
+  0%, 12% { transform: rotate(-28deg); }
+  46%, 60% { transform: rotate(22deg); }
+  92%, 100% { transform: rotate(-28deg); }
+}
+
+.q-anim .anim-march-l {
+  animation: kMarchL 1.2s ease-in-out infinite;
+}
+.q-anim .anim-march-r {
+  animation: kMarchR 1.2s ease-in-out infinite;
+}
+@keyframes kMarchL {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes kMarchR {
+  0%, 100% { transform: translateY(-6px); }
+  50% { transform: translateY(6px); }
+}
+
+/* Science Details Grid */
+.q-sci-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 520px) {
+  .q-sci-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.q-sci-item {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.q-sci-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.q-sci-val {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.45;
+}
+

@@ -5,12 +5,15 @@ import {
   ChevronUp,
   Clock,
   ExternalLink,
+  FlaskConical,
+  ListChecks,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { PHASES, WARMUP_DRILLS, WORKOUT_DAYS } from '../data/planData';
+import { EXERCISE_SCIENCE } from '../data/exerciseScience';
 import {
   getDailyLog,
   getExerciseLastSession,
@@ -98,7 +101,10 @@ function ExerciseMinimalRow({
   hasNext,
 }) {
   const numSets = ex.setsByPhase[phaseId] || 3;
-  const [showGuide, setShowGuide] = useState(false);
+  const science = EXERCISE_SCIENCE[ex.id];
+  const [showGuide, setShowGuide] = useState(true);
+  const [guideTab, setGuideTab] = useState('form'); // 'form' | 'science'
+  const [animPaused, setAnimPaused] = useState(false);
 
   const makeSets = () =>
     Array.from({ length: numSets }).map((_, i) => {
@@ -130,13 +136,11 @@ function ExerciseMinimalRow({
     const nextSets = sets.map((row, i) => (i === idx ? { ...row, done: !row.done } : row));
     setSets(nextSets);
 
-    // Save automatically on check!
     const checkedSets = nextSets.filter((s) => s.done);
     if (checkedSets.length > 0) {
       onSaveExercise(ex.id, nextSets);
     }
 
-    // If marking a set complete, gently trigger the floating rest timer!
     if (!sets[idx].done && (ex.restSec > 0 || ex.isTimed)) {
       const duration = ex.restSec > 0 ? ex.restSec : 45;
       onStartTimer(duration, `راحة بعد مجموعة ${idx + 1}`);
@@ -183,7 +187,7 @@ function ExerciseMinimalRow({
 
       {isOpen && (
         <div className="q-ex-body">
-          {/* Quick Header Info + Guide Toggle */}
+          {/* Quick Header Controls */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingTop: 12, flexWrap: 'wrap' }}>
             <span className="en-sub">{ex.nameEn}</span>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -201,68 +205,144 @@ function ExerciseMinimalRow({
                 className="q-btn q-btn-subtle q-btn-sm"
                 onClick={() => setShowGuide((g) => !g)}
               >
-                {showGuide ? 'إخفاء الشرح' : 'طريقة الأداء والمثال'}
+                {showGuide ? 'إخفاء المعاينة والشرح' : 'معاينة متحركة وشرح علمي'}
               </button>
             </div>
           </div>
 
           {readyToProgress && (
             <div className="q-note-line">
-              <strong>وقت التدرج:</strong> آخر مرة جبت أعلى عدّات بدون ألم — زوّد النهاردة ١ إلى ٢.٥ كجم.
+              <strong>وقت التدرج العلمي:</strong> آخر مرة جبت أعلى عدّات بدون ألم — زوّد النهاردة ١ إلى ٢.٥ كجم.
             </div>
           )}
 
-          {/* Collapsible Minimal Form Guide & Video */}
+          {/* Animated Preview + Scientific Guide Panel */}
           {showGuide && (
             <div className="q-guide-box">
-              <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-                <div
-                  style={{
-                    width: 112,
-                    padding: 10,
-                    borderRadius: 14,
-                    background: 'var(--surface)',
-                    border: '1px solid var(--hairline)',
-                    display: 'grid',
-                    placeItems: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <ExerciseIllustration type={ex.illustration} />
+              {/* Live Animated Preview Stage */}
+              <div className="q-anim-stage">
+                <div className="q-anim-meta-bar">
+                  <span className="q-pill q-pill-emerald">
+                    معاينة حركة حية
+                  </span>
+                  <button
+                    type="button"
+                    className="q-btn q-btn-subtle q-btn-sm"
+                    onClick={() => setAnimPaused((p) => !p)}
+                  >
+                    {animPaused ? <Play size={12} /> : <Pause size={12} />}
+                    {animPaused ? 'تشغيل' : 'إيقاف'}
+                  </button>
                 </div>
 
-                <div style={{ flex: 1, minWidth: 190, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <ExerciseIllustration
+                  type={ex.illustration}
+                  animated
+                  paused={animPaused}
+                />
+
+                {science?.tempo && (
+                  <div className="q-quiet" style={{ textAlign: 'center', fontWeight: 600 }}>
+                    الإيقاع: <span style={{ color: 'var(--ink)' }}>{science.tempo}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Clean 2-Tab Inner Switcher: Form vs Science */}
+              <div className="q-segmented">
+                <button
+                  type="button"
+                  className={`q-seg-btn ${guideTab === 'form' ? 'active' : ''}`}
+                  onClick={() => setGuideTab('form')}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                >
+                  <ListChecks size={14} /> طريقة الأداء والتنفس
+                </button>
+                <button
+                  type="button"
+                  className={`q-seg-btn ${guideTab === 'science' ? 'active' : ''}`}
+                  onClick={() => setGuideTab('science')}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                >
+                  <FlaskConical size={14} /> الأساس العلمي والعضلات
+                </button>
+              </div>
+
+              {guideTab === 'form' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <ol className="q-steps">
                     {ex.steps.map((s, i) => (
                       <li key={i}>{s}</li>
                     ))}
                   </ol>
-                  <a
-                    href={`https://www.youtube.com/results?search_query=${encodeURIComponent(ex.youtubeQuery)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="q-btn q-btn-subtle q-btn-sm"
-                    style={{ alignSelf: 'flex-start' }}
-                  >
-                    <ExternalLink size={13} /> فيديو شرح على يوتيوب
-                  </a>
-                </div>
-              </div>
 
-              <div className="q-note-line">
-                <strong>لمفاصلك:</strong> {ex.jointNote}
-              </div>
-              {ex.mistake && (
-                <div className="q-note-warn">
-                  <strong>ابعد عن:</strong> {ex.mistake}
+                  {science?.breathing && (
+                    <div className="q-note-line">
+                      <strong>التنفس الصحيح:</strong> {science.breathing}
+                    </div>
+                  )}
+
+                  {ex.mistake && (
+                    <div className="q-note-warn">
+                      <strong>ابعد عن الغلطة دي:</strong> {ex.mistake}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="q-quiet">
+                      <strong>الوزن:</strong> {ex.weightHint}
+                    </span>
+                    <a
+                      href={`https://www.youtube.com/results?search_query=${encodeURIComponent(ex.youtubeQuery)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="q-btn q-btn-subtle q-btn-sm"
+                    >
+                      <ExternalLink size={13} /> فيديو شرح
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {science && (
+                    <>
+                      <div className="q-sci-grid">
+                        <div className="q-sci-item">
+                          <span className="q-sci-label">العضلات الأساسية المستهدفة</span>
+                          <span className="q-sci-val">{science.musclesPrimary}</span>
+                        </div>
+                        <div className="q-sci-item">
+                          <span className="q-sci-label">العضلات المساعدة والمثبّتة</span>
+                          <span className="q-sci-val">{science.musclesSecondary}</span>
+                        </div>
+                        <div className="q-sci-item">
+                          <span className="q-sci-label">شدة المجهود العلمي (RPE)</span>
+                          <span className="q-sci-val">{science.rpe}</span>
+                        </div>
+                        <div className="q-sci-item">
+                          <span className="q-sci-label">الإيقاع العصبي العضلي (Tempo)</span>
+                          <span className="q-sci-val">{science.tempo}</span>
+                        </div>
+                      </div>
+
+                      <div className="q-note-line">
+                        <strong>ليه التمرين ده علمياً في خطتك؟</strong> {science.scienceWhy}
+                      </div>
+                    </>
+                  )}
+
+                  <div className="q-note-warn">
+                    <strong>حماية الكتف والضهر:</strong> {ex.jointNote}
+                  </div>
+
+                  {(phaseId === 2 && ex.phase2Upgrade) || (phaseId === 3 && ex.phase3Upgrade) ? (
+                    <p className="q-quiet">
+                      <strong>تدرج المرحلة {phaseId}:</strong>{' '}
+                      {phaseId === 2 ? ex.phase2Upgrade : ex.phase3Upgrade}
+                    </p>
+                  ) : null}
                 </div>
               )}
-              {(phaseId === 2 && ex.phase2Upgrade) || (phaseId === 3 && ex.phase3Upgrade) ? (
-                <p className="q-quiet">
-                  <strong>تطوير المرحلة {phaseId}:</strong>{' '}
-                  {phaseId === 2 ? ex.phase2Upgrade : ex.phase3Upgrade}
-                </p>
-              ) : null}
             </div>
           )}
 
@@ -440,7 +520,7 @@ export default function WorkoutsTab({
         </div>
       </section>
 
-      {/* Collapsible Warm-Up */}
+      {/* Collapsible Warm-Up with Animated Previews & Science */}
       {day.needsWarmup && (
         <section className="q-card q-card-tight">
           <button
@@ -473,6 +553,7 @@ export default function WorkoutsTab({
               {WARMUP_DRILLS.map((drill) => {
                 const done = warmupDoneIds.includes(drill.id);
                 const open = openWarmupId === drill.id;
+                const sci = EXERCISE_SCIENCE[drill.id];
                 return (
                   <div key={drill.id} className="q-list-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -503,24 +584,36 @@ export default function WorkoutsTab({
                           className="q-btn q-btn-ghost q-btn-sm"
                           onClick={() => setOpenWarmupId(open ? null : drill.id)}
                         >
-                          {open ? 'أقفل' : 'مثال'}
+                          {open ? 'أقفل' : 'معاينة'}
                         </button>
                       </div>
                     </div>
 
                     {open && (
                       <div className="q-guide-box" style={{ marginTop: 10 }}>
-                        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <div style={{ width: 92 }}>
-                            <ExerciseIllustration type={drill.illustration} />
-                          </div>
-                          <ol className="q-steps" style={{ flex: 1, minWidth: 180 }}>
-                            {drill.steps.map((s, i) => (
-                              <li key={i}>{s}</li>
-                            ))}
-                          </ol>
+                        <div className="q-anim-stage">
+                          <ExerciseIllustration type={drill.illustration} animated />
+                          {sci?.tempo && (
+                            <span className="q-quiet" style={{ fontWeight: 600 }}>
+                              {sci.tempo}
+                            </span>
+                          )}
                         </div>
-                        <div className="q-note-line">{drill.jointNote}</div>
+                        <ol className="q-steps">
+                          {drill.steps.map((s, i) => (
+                            <li key={i}>{s}</li>
+                          ))}
+                        </ol>
+                        {sci?.breathing && (
+                          <div className="q-note-line">
+                            <strong>التنفس:</strong> {sci.breathing}
+                          </div>
+                        )}
+                        {sci?.scienceWhy && (
+                          <div className="q-note-line">
+                            <strong>الفائدة العلمية:</strong> {sci.scienceWhy}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

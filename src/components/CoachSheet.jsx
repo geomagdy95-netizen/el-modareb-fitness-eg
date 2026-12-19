@@ -138,8 +138,8 @@ export default function CoachSheet({
             {EMERGENCY_BACK_ROUTINE.map((step, i) => (
               <div key={step.id} className="q-list-row" style={{ alignItems: 'flex-start' }}>
                 <div style={{ display: 'flex', gap: 12, flex: 1 }}>
-                  <div className="q-ex-thumb">
-                    <ExerciseIllustration type={step.illustration} compact />
+                  <div className="q-ex-thumb" style={{ width: 58, height: 52 }}>
+                    <ExerciseIllustration type={step.illustration} animated />
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
