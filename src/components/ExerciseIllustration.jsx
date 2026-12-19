@@ -1,228 +1,242 @@
 import React, { useEffect, useState } from 'react';
 
-const CDN_BASE = 'https://cdn.jsdelivr.net/gh/RepDB/exercise-dataset@main/';
+const GIF_CDN = 'https://cdn.jsdelivr.net/gh/JahelCuadrado/ExerciseGymGifsDB@main/';
+const REPDB_CDN = 'https://cdn.jsdelivr.net/gh/RepDB/exercise-dataset@main/';
 
 /**
- * Verified 512x512 WebP human exercise illustrations from RepDB (repdb.co).
- * Dynamic exercises alternate smoothly between start & peak poses; holds/stretches
- * show crisp anatomical posture frames.
+ * Full-motion animated human exercise GIFs from ExerciseGymGifsDB (jsDelivr CDN),
+ * with crisp static WebP thumbnails for pause state and RepDB fallback where needed.
  */
-const EXERCISE_MEDIA = {
+const EXERCISE_GIFS = {
+  // Warm-up & Mobility
   'cat-cow': {
-    frames: ['images/flat/cat-cow-main.webp', 'images/flat/cat-stretch-main.webp'],
-    labels: ['البقرة (شهيق)', 'القطة (زفير)'],
+    repdbFrames: ['images/flat/cat-cow-main.webp', 'images/flat/cat-stretch-main.webp'],
+    caption: 'تحريك مرن للفقرات على اليدين والركبتين مع النفس',
   },
   'child-pose': {
-    frames: ['images/flat/childs-pose-main.webp'],
-    labels: ['وضع الإطالة (امشي بإيديك شمال)'],
+    gif: 'lats/kneeling-lat-stretch.gif',
+    thumb: 'lats/kneeling-lat-stretch.thumb.webp',
+    caption: 'إطالة جانبية ليمين الضهر والمجنص',
   },
   'open-book': {
-    frames: ['images/flat/supine-spinal-twist-main.webp'],
-    labels: ['فتح الصدر ودوران منتصف الضهر'],
+    gif: 'abs/spine-twist.gif',
+    thumb: 'abs/spine-twist.thumb.webp',
+    caption: 'دوران لطيف لمنتصف الضهر وفتح الصدر',
   },
   'wall-slide': {
-    frames: ['images/flat/dumbbell-face-pull-start.webp', 'images/flat/dumbbell-face-pull-peak.webp'],
-    labels: ['البداية', 'انزلاق وتثبيت لوح الكتف'],
+    gif: 'pectorals/chest-and-front-of-shoulder-stretch.gif',
+    thumb: 'pectorals/chest-and-front-of-shoulder-stretch.thumb.webp',
+    caption: 'فتح الكتف وتثبيت لوح الكتف بدون ألم',
   },
   'glute-bridge': {
-    frames: ['images/flat/glute-bridge-start.webp', 'images/flat/glute-bridge-peak.webp'],
-    labels: ['وضع البداية', 'ذروة الحركة (اعصر الجلوتس)'],
+    gif: 'glutes/pelvic-tilt-into-bridge.gif',
+    thumb: 'glutes/pelvic-tilt-into-bridge.thumb.webp',
+    caption: 'رفع الحوض وعصر الألوية (الجلوتس)',
   },
+
+  // Day 1 — Lower Body
   squat: {
-    frames: ['images/flat/goblet-squat-start.webp', 'images/flat/goblet-squat-peak.webp'],
-    labels: ['وضع البداية', 'نزول السكوات (صدر مرفوع)'],
+    gif: 'quads/dumbbell-goblet-squat.gif',
+    thumb: 'quads/dumbbell-goblet-squat.thumb.webp',
+    caption: 'السكوات الأمامي بظهر مفرود وكعب ثابت',
   },
   rdl: {
-    frames: ['images/flat/dumbbell-romanian-deadlift-start.webp', 'images/flat/dumbbell-romanian-deadlift-peak.webp'],
-    labels: ['الوقوف', 'دفع الحوض لورا (ضهر مفرود)'],
-  },
-  'kb-deadlift': {
-    frames: ['images/flat/kettlebell-deadlift-start.webp', 'images/flat/kettlebell-deadlift-peak.webp'],
-    labels: ['الإعداد (الكيتل بين القدمين)', 'الوقوف وعصر الجلوتس'],
+    gif: 'glutes/dumbbell-romanian-deadlift.gif',
+    thumb: 'glutes/dumbbell-romanian-deadlift.thumb.webp',
+    caption: 'دفع الحوض لورا بظهر مستقيم تماماً',
   },
   'split-squat': {
-    frames: ['images/flat/dumbbell-split-squat-start.webp', 'images/flat/dumbbell-split-squat-peak.webp'],
-    labels: ['وضع البداية', 'النزول (جذع مستقيم)'],
+    gif: 'glutes/dumbbell-rear-lunge.gif',
+    thumb: 'glutes/dumbbell-rear-lunge.thumb.webp',
+    caption: 'نزول رأسي متوازن بدون ضغط على الركبة',
   },
-  'reverse-lunge': {
-    frames: ['images/flat/bodyweight-reverse-lunge-start.webp', 'images/flat/bodyweight-reverse-lunge-peak.webp'],
-    labels: ['الوقوف', 'خطوة الطعن للخلف'],
-  },
+
+  // Day 2 — Upper Pull & Shoulder Rehab
   row: {
-    frames: ['images/flat/single-arm-db-row-start.webp', 'images/flat/single-arm-db-row-peak.webp'],
-    labels: ['مد الذراع بتحكم', 'السحب ناحية الوسط'],
-  },
-  'dual-row': {
-    frames: ['images/flat/bent-over-db-row-start.webp', 'images/flat/bent-over-db-row-peak.webp'],
-    labels: ['ثبات الضهر المفرود', 'عصر لوحي الكتف'],
+    gif: 'upper-back/dumbbell-one-arm-bent-over-row.gif',
+    thumb: 'upper-back/dumbbell-one-arm-bent-over-row.thumb.webp',
+    caption: 'سحب الدامبل ناحية الوسط لحماية الكتف',
   },
   'prone-ytw': {
-    frames: ['images/flat/superman-start.webp', 'images/flat/superman-peak.webp'],
-    labels: ['الاستلقاء بهدوء', 'رفع خفيف ٥–٨ سم فقط'],
+    gif: 'delts/dumbbell-lying-on-floor-rear-delt-raise.gif',
+    thumb: 'delts/dumbbell-lying-on-floor-rear-delt-raise.thumb.webp',
+    caption: 'رفع خفيف لتقوية مثبّتات لوح الكتف',
   },
   'hammer-curl': {
-    frames: ['images/flat/hammer-curl-start.webp', 'images/flat/hammer-curl-peak.webp'],
-    labels: ['قبضة محايدة', 'الرفع بثبات الكوع'],
+    gif: 'biceps/dumbbell-hammer-curl.gif',
+    thumb: 'biceps/dumbbell-hammer-curl.thumb.webp',
+    caption: 'قبضة محايدة آمنة لوتر الكتف الشمال',
   },
   'ext-rotation': {
-    frames: [
-      'images/flat/band-shoulder-external-rotation-start.webp',
-      'images/flat/band-shoulder-external-rotation-peak.webp',
-    ],
-    labels: ['البداية (كوع ٩٠°)', 'الدوران الخارجي للكتف'],
+    gif: 'delts/dumbbell-lying-external-shoulder-rotation.gif',
+    thumb: 'delts/dumbbell-lying-external-shoulder-rotation.thumb.webp',
+    caption: 'دوران خارجي بوزن خفيف لتأهيل الكتف',
   },
   'dead-bug': {
-    frames: ['images/flat/dead-bug-start.webp', 'images/flat/dead-bug-peak.webp'],
-    labels: ['أسفل الضهر لازق في الأرض', 'مد الذراع والرجل العكسية'],
+    gif: 'abs/dead-bug.gif',
+    thumb: 'abs/dead-bug.thumb.webp',
+    caption: 'أسفل الضهر لازق في الأرض طول الحركة',
   },
+
+  // Day 3 — Back Decompression & Core
   crocodile: {
-    frames: ['images/flat/sphinx-pose-main.webp'],
-    labels: ['تنفس بطني عميق لفك الضهر'],
+    gif: 'spine/sphinx.gif',
+    thumb: 'spine/sphinx.thumb.webp',
+    caption: 'استرخاء وفكّ تشنج عضلات أسفل الضهر',
   },
   'bird-dog': {
-    frames: ['images/flat/bird-dog-start.webp', 'images/flat/bird-dog-peak.webp'],
-    labels: ['وضع الأربع (ضهر مستقيم)', 'مد عكسي وثبات ثانيتين'],
+    repdbFrames: [
+      'images/flat/bird-dog-start.webp',
+      'images/flat/bird-dog-peak.webp',
+    ],
+    caption: 'مد الذراع والرجل العكسية مع ثبات الحوض',
   },
   'side-plank': {
-    frames: ['images/flat/side-plank-main.webp'],
-    labels: ['ثبات البلانك الجانبي'],
+    gif: 'abs/bodyweight-incline-side-plank.gif',
+    thumb: 'abs/bodyweight-incline-side-plank.thumb.webp',
+    caption: 'تقوية عضلات الجنب لتوازن يمين وشمال الضهر',
   },
   'thread-needle': {
-    frames: [
-      'images/flat/thread-the-needle-flow-start.webp',
-      'images/flat/thread-the-needle-flow-peak.webp',
-    ],
-    labels: ['فتح الصدر', 'إدخال الذراع تحت الجسم'],
+    gif: 'lats/seated-lower-back-stretch.gif',
+    thumb: 'lats/seated-lower-back-stretch.thumb.webp',
+    caption: 'إطالة وتفريغ شد منتصف الضهر',
   },
   wipers: {
-    frames: [
-      'images/flat/supine-windshield-wipers-start.webp',
-      'images/flat/supine-windshield-wipers-peak.webp',
-      'images/flat/doorway-chest-stretch-main.webp',
-    ],
-    labels: ['مسّاحات الزجاج — يمين', 'مسّاحات الزجاج — شمال', 'إطالة الصدر عند الباب'],
+    gif: 'glutes/bent-knee-lying-twist-male.gif',
+    thumb: 'glutes/bent-knee-lying-twist-male.thumb.webp',
+    caption: 'مسّاحات الزجاج ببطء لإرخاء أسفل الضهر',
+  },
+
+  // Day 4 — Full Body Kettlebell
+  'kb-deadlift': {
+    gif: 'glutes/dumbbell-deadlift.gif',
+    thumb: 'glutes/dumbbell-deadlift.thumb.webp',
+    caption: 'الرفعة الميتة بضهر مفرود وشد البطن',
   },
   'floor-press': {
-    frames: ['images/flat/dumbbell-floor-press-start.webp', 'images/flat/dumbbell-floor-press-peak.webp'],
-    labels: ['الكوع لامس الأرض (حماية الكتف)', 'الدفع لأعلى بقبضة محايدة'],
+    gif: 'pectorals/kettlebell-alternating-press-on-floor.gif',
+    thumb: 'pectorals/kettlebell-alternating-press-on-floor.thumb.webp',
+    caption: 'ضغط أرضي بزاوية كوع ٤٥° لحماية الكتف',
   },
   'around-world': {
-    frames: ['images/flat/kettlebell-halo-start.webp', 'images/flat/kettlebell-halo-peak.webp'],
-    labels: ['تحكم وثبات الجذع', 'تدوير الكيتل بيل بسلاسة'],
+    gif: 'abs/kettlebell-figure-8.gif',
+    thumb: 'abs/kettlebell-figure-8.thumb.webp',
+    caption: 'تحكم في الكيتل بيل وثبات الكور',
   },
   'suitcase-carry': {
-    frames: ['images/flat/suitcase-carry-main.webp'],
-    labels: ['مشي بوزن في يد واحدة بدون ميلان'],
+    gif: 'quads/farmers-walk.gif',
+    thumb: 'quads/farmers-walk.thumb.webp',
+    caption: 'مشي بقامة مفرودة بدون ميلان',
   },
-  'farmer-carry': {
-    frames: ['images/flat/dumbbell-farmers-walk-main.webp'],
-    labels: ['مشي المزارع بوزنين وقامة مفرودة'],
-  },
+
+  // Day 5 — Upper Push & Core
   'incline-pushup': {
-    frames: ['images/flat/incline-push-ups-start.webp', 'images/flat/incline-push-ups-peak.webp'],
-    labels: ['جسم مستقيم على سطح مرتفع', 'النزول بكوع ٤٥°'],
+    gif: 'pectorals/incline-push-up.gif',
+    thumb: 'pectorals/incline-push-up.thumb.webp',
+    caption: 'ضغط مائل على سطح مرتفع بزاوية مريحة للكتف',
+  },
+  'dual-row': {
+    gif: 'upper-back/dumbbell-bent-over-row.gif',
+    thumb: 'upper-back/dumbbell-bent-over-row.thumb.webp',
+    caption: 'تجديف مزدوج وعصر لوحي الكتف',
   },
   'rear-delt': {
-    frames: ['images/flat/rear-delt-fly-start.webp', 'images/flat/rear-delt-fly-peak.webp'],
-    labels: ['البداية بضهر مستقيم', 'فتح الذراعين للكتف الخلفي'],
+    gif: 'delts/dumbbell-reverse-fly.gif',
+    thumb: 'delts/dumbbell-reverse-fly.thumb.webp',
+    caption: 'رفرفة خلفية بوزن خفيف لتوازن الكتف',
   },
   kickback: {
-    frames: [
-      'images/flat/one-arm-kettlebell-tricep-kickback-start.webp',
-      'images/flat/one-arm-kettlebell-tricep-kickback-peak.webp',
-    ],
-    labels: ['تثبيت الكوع بزاوية ٩٠°', 'فرد الذراع للخلف وعصر الترايسبس'],
+    gif: 'triceps/dumbbell-one-arm-kickback.gif',
+    thumb: 'triceps/dumbbell-one-arm-kickback.thumb.webp',
+    caption: 'تثبيت الكوع وفرد الترايسبس للخلف',
   },
   plank: {
-    frames: ['images/flat/plank-main.webp'],
-    labels: ['ثبات البلانك على الساعدين'],
+    gif: 'abs/power-point-plank.gif',
+    thumb: 'abs/power-point-plank.thumb.webp',
+    caption: 'ثبات البلانك مع شد البطن والجلوتس',
+  },
+
+  // Day 6 & Day 7 — Conditioning & Recovery
+  'reverse-lunge': {
+    gif: 'glutes/forward-lunge-male.gif',
+    thumb: 'glutes/forward-lunge-male.thumb.webp',
+    caption: 'خطوة طعن متوازنة بدون خبط على الركبة',
   },
   'emom-march': {
-    frames: ['images/flat/high-knees-main.webp'],
-    labels: ['مشي سريع برفع الركب بدون نطّ'],
+    gif: 'cardio/high-knee-against-wall.gif',
+    thumb: 'cardio/high-knee-against-wall.thumb.webp',
+    caption: 'رفع نبض القلب بدون أي نطّ',
+  },
+  'farmer-carry': {
+    gif: 'quads/farmers-walk.gif',
+    thumb: 'quads/farmers-walk.thumb.webp',
+    caption: 'مشي المزارع بوزنين وقامة مستقيمة',
   },
   walk: {
-    frames: ['images/flat/walking-main.webp'],
-    labels: ['مشي هادي ومريح بقامة مفرودة'],
+    gif: 'cardio/back-and-forth-step.gif',
+    thumb: 'cardio/back-and-forth-step.thumb.webp',
+    caption: 'حركة ومشي مستمر لتنشيط الدورة الدموية',
   },
 };
 
 export default function ExerciseIllustration({
   type,
   compact = false,
-  animated = false,
+  animated = true,
   paused = false,
 }) {
-  const media = EXERCISE_MEDIA[type] || EXERCISE_MEDIA.squat;
-  const frames = media.frames;
-  const hasMotion = frames.length > 1;
-  const [frameIdx, setFrameIdx] = useState(0);
+  const item = EXERCISE_GIFS[type] || EXERCISE_GIFS.squat;
+  const [repIdx, setRepIdx] = useState(0);
 
+  // Fallback pose loop for the single RepDB-sourced bird-dog item
   useEffect(() => {
-    setFrameIdx(0);
-  }, [type]);
+    if (!item.repdbFrames || paused || !animated) return undefined;
+    const t = setInterval(() => {
+      setRepIdx((p) => (p + 1) % item.repdbFrames.length);
+    }, 1100);
+    return () => clearInterval(t);
+  }, [item, paused, animated]);
 
-  // Smoothly cycle poses when animated & not paused
-  useEffect(() => {
-    if (!animated || paused || !hasMotion) return undefined;
-    const interval = setInterval(() => {
-      setFrameIdx((prev) => (prev + 1) % frames.length);
-    }, 1350);
-    return () => clearInterval(interval);
-  }, [animated, paused, hasMotion, frames.length]);
+  const src = item.repdbFrames
+    ? `${REPDB_CDN}${item.repdbFrames[paused ? 1 : repIdx]}`
+    : `${GIF_CDN}${paused || !animated ? item.thumb : item.gif}`;
 
-  // Compact square thumbnail for collapsed exercise list rows
+  // Live animated preview thumbnail inside EVERY exercise row
   if (compact) {
-    const thumbSrc = `${CDN_BASE}${frames[frames.length > 1 ? 1 : 0]}`;
     return (
       <img
-        src={thumbSrc}
-        alt="صورة التمرين"
+        src={src}
+        alt={item.caption}
         loading="lazy"
         style={{
           width: '100%',
           height: '100%',
           objectFit: 'cover',
-          borderRadius: 10,
           display: 'block',
+          background: '#ffffff',
         }}
       />
     );
   }
 
-  // Full crisp 512px interactive demo stage with smooth crossfade between poses
+  // Full crisp continuously animated GIF player inside expanded exercise guide
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
       <div className="q-media-frame">
-        {frames.map((path, idx) => (
-          <img
-            key={path}
-            src={`${CDN_BASE}${path}`}
-            alt={media.labels[idx] || 'عرض حركة التمرين'}
-            loading={idx === 0 ? 'eager' : 'lazy'}
-            className={`q-media-img ${idx === frameIdx ? 'active' : ''}`}
-          />
-        ))}
+        <img
+          src={src}
+          alt={item.caption}
+          loading="eager"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            display: 'block',
+            background: '#ffffff',
+          }}
+        />
       </div>
-
-      {/* Clear Pose Step Indicator & Direct Frame Selector */}
-      {hasMotion ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {media.labels.map((lbl, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setFrameIdx(idx)}
-              className={`q-pill ${idx === frameIdx ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-              style={{ transition: 'all 0.16s ease' }}
-            >
-              {idx + 1}. {lbl}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <span className="q-pill q-pill-subtle">{media.labels[0]}</span>
-      )}
+      <span className="q-pill q-pill-subtle">{item.caption}</span>
     </div>
   );
 }

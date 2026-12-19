@@ -323,9 +323,17 @@ export default function CoachSheet({
             </div>
 
             <p className="q-quiet" style={{ fontSize: '0.73rem', paddingTop: 4 }}>
-              الرسومات التوضيحية للتمارين من مكتبة{' '}
+              حركات التمارين المتحركة من مكتبة{' '}
+              <a
+                href="https://github.com/JahelCuadrado/ExerciseGymGifsDB"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                ExerciseGymGifsDB
+              </a>{' '}
+              و{' '}
               <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">
-                RepDB (repdb.co)
+                RepDB
               </a>
             </p>
           </div>

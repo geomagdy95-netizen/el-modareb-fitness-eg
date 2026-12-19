@@ -597,10 +597,10 @@ a {
 }
 
 .q-ex-thumb {
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
-  background: var(--subtle);
+  width: 66px;
+  height: 66px;
+  border-radius: 14px;
+  background: #ffffff;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -931,7 +931,7 @@ a {
   aspect-ratio: 1 / 1;
   border-radius: 16px;
   overflow: hidden;
-  background: #e1f4fd;
+  background: #ffffff;
   border: 1px solid var(--hairline);
 }
 

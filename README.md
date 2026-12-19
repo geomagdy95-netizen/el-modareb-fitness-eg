@@ -16,5 +16,6 @@ npm run dev
 - **Build output directory:** `dist`
 
 ## Credits
-- Exercise illustrations by [RepDB](https://repdb.co) (`RepDB/exercise-dataset`).
+- Animated exercise GIFs by [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB) via jsDelivr CDN.
+- Additional exercise illustrations by [RepDB](https://repdb.co).
 
