@@ -42,6 +42,10 @@ export function createDefaultState(planProfile = null) {
     },
     dailyLogs: {},
     exerciseHistory: {},
+    // Map of pantryItemId -> available quantity in kitchen stock
+    pantry: {},
+    // Map of pantryItemId -> quantity selected to buy in shopping list
+    shoppingList: {},
     bodyEntries: [
       {
         id: 'baseline',
@@ -66,6 +70,9 @@ export function normalizeState(parsed, planProfile = null) {
     equipment: { ...def.equipment, ...(parsed.equipment || {}) },
     dailyLogs: parsed.dailyLogs || {},
     exerciseHistory: parsed.exerciseHistory || {},
+    pantry: parsed.pantry && typeof parsed.pantry === 'object' ? parsed.pantry : {},
+    shoppingList:
+      parsed.shoppingList && typeof parsed.shoppingList === 'object' ? parsed.shoppingList : {},
     bodyEntries:
       Array.isArray(parsed.bodyEntries) && parsed.bodyEntries.length > 0
         ? parsed.bodyEntries
@@ -104,6 +111,7 @@ export function getDailyLog(state, dateKey = getTodayKey()) {
     shoulderPain: null,
     backTightness: null,
     mealsSelected: {},
+    deductedSlots: {},
     quickFoods: [],
     ...existing,
   };

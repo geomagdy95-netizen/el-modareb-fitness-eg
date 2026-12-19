@@ -19,6 +19,7 @@ import {
 } from './utils/storage';
 import { fetchCloudState, fetchMe, logout, saveCloudState } from './utils/api';
 import { getPlanById, PlanProvider } from './data/plansRegistry';
+import { getRecipeStockUsage } from './data/pantryCatalog';
 import AuthGate from './components/AuthGate';
 import TodayTab from './components/TodayTab';
 import WorkoutsTab from './components/WorkoutsTab';
@@ -209,6 +210,82 @@ function AuthenticatedApp({ currentUser, onLogout }) {
     handleUpdateDayLog(getTodayKey(), patch);
   };
 
+  const handleUpdatePantry = (nextPantry) => {
+    setState((prev) => ({ ...prev, pantry: nextPantry }));
+  };
+
+  const handleUpdateShoppingList = (nextShopping) => {
+    setState((prev) => ({ ...prev, shoppingList: nextShopping }));
+  };
+
+  const handlePurchaseItems = (boughtMap) => {
+    setState((prev) => {
+      const nextPantry = { ...(prev.pantry || {}) };
+      const nextShopping = { ...(prev.shoppingList || {}) };
+      Object.entries(boughtMap || {}).forEach(([id, qty]) => {
+        const addVal = Number(qty) || 0;
+        if (addVal <= 0) return;
+        nextPantry[id] = Number(((Number(nextPantry[id]) || 0) + addVal).toFixed(2));
+        delete nextShopping[id];
+      });
+      return { ...prev, pantry: nextPantry, shoppingList: nextShopping };
+    });
+  };
+
+  const handleAddMissingToShopping = (missingMap) => {
+    setState((prev) => {
+      const nextShopping = { ...(prev.shoppingList || {}) };
+      Object.entries(missingMap || {}).forEach(([id, qty]) => {
+        const need = Number(qty) || 0;
+        if (need <= 0) return;
+        nextShopping[id] = Number(Math.max(Number(nextShopping[id]) || 0, need).toFixed(2));
+      });
+      return { ...prev, shoppingList: nextShopping };
+    });
+  };
+
+  const handleToggleMealDeduct = (dateKey, slotId, recipeId) => {
+    let wasDeducted = false;
+    setState((prev) => {
+      const currentLog = getDailyLog(prev, dateKey);
+      const nextDeducted = { ...(currentLog.deductedSlots || {}) };
+      const nextPantry = { ...(prev.pantry || {}) };
+      const existingDeduction = nextDeducted[slotId];
+
+      if (existingDeduction) {
+        // Refund exact previously deducted amounts back into kitchen stock
+        wasDeducted = true;
+        Object.entries(existingDeduction).forEach(([itemId, qty]) => {
+          nextPantry[itemId] = Number(((Number(nextPantry[itemId]) || 0) + Number(qty || 0)).toFixed(2));
+        });
+        delete nextDeducted[slotId];
+      } else {
+        // Deduct exact recipe stock usage from kitchen stock (floor at 0, store actual deducted amount)
+        const usage = getRecipeStockUsage(recipeId, effectivePlanId);
+        const deductedRecord = {};
+        usage.forEach((u) => {
+          const cur = Math.max(0, Number(nextPantry[u.itemId]) || 0);
+          const taken = Math.min(cur, u.qty);
+          deductedRecord[u.itemId] = taken;
+          const rem = Number((cur - taken).toFixed(2));
+          if (rem <= 0) delete nextPantry[u.itemId];
+          else nextPantry[u.itemId] = rem;
+        });
+        nextDeducted[slotId] = deductedRecord;
+      }
+
+      return {
+        ...prev,
+        pantry: nextPantry,
+        dailyLogs: {
+          ...prev.dailyLogs,
+          [dateKey]: { ...currentLog, deductedSlots: nextDeducted },
+        },
+      };
+    });
+    showToast(wasDeducted ? 'تم استرجاع مكونات الوجبة للرصيد ✓' : 'تم خصم مكونات الوجبة من رصيد المطبخ ✓');
+  };
+
   const handleSaveExercise = (exerciseId, sets, phaseId) => {
     const todayKey = getTodayKey();
     setState((prev) => {
@@ -396,6 +473,11 @@ function AuthenticatedApp({ currentUser, onLogout }) {
             <NutritionTab
               state={state}
               onUpdateDayLog={handleUpdateDayLog}
+              onUpdatePantry={handleUpdatePantry}
+              onUpdateShoppingList={handleUpdateShoppingList}
+              onPurchaseItems={handlePurchaseItems}
+              onAddMissingToShopping={handleAddMissingToShopping}
+              onToggleMealDeduct={handleToggleMealDeduct}
               onToggleRamadan={() =>
                 setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
               }

@@ -1,15 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChefHat, Clock, Flame, Sparkles, X } from 'lucide-react';
+import {
+  Check,
+  ChefHat,
+  Clock,
+  Flame,
+  Package,
+  Plus,
+  ShoppingCart,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { evaluateRecipeStock, formatQty } from '../data/pantryCatalog';
 
 /**
  * Full Visual Recipe Drawer — Shows Preparation Step Photos + Final Dish Photo,
- * Exact Plan-Scaled Ingredients Checklist, Macros, Step-by-Step Cooking Guide, and 1-Tap Select CTA.
+ * Exact Plan-Scaled Ingredients Checklist, Live Pantry Stock Consumption ("هتاخد كام من رصيدك"),
+ * 1-Tap Add Missing to Shopping List, Step-by-Step Guide, and Deduct/Select CTAs.
  */
 export default function RecipeModal({
   recipe,
+  planId,
+  pantry,
   isSelectedForDay,
+  isDeductedForDay,
   selectedDayLabel,
   onSelectForDay,
+  onToggleDeduct,
+  onAddMissingToShopping,
   onClose,
 }) {
   const [galleryIdx, setGalleryIdx] = useState(0);
@@ -17,7 +34,6 @@ export default function RecipeModal({
 
   useEffect(() => {
     if (!recipe) return;
-    // Default to showing the Final Dish first (last item in prepGallery), with 1-tap tabs for every prep stage
     const lastIdx = Math.max(0, (recipe.prepGallery?.length || 1) - 1);
     setGalleryIdx(lastIdx);
     setCheckedIngs({});
@@ -31,6 +47,7 @@ export default function RecipeModal({
       : [{ stage: 'المنتج النهائي', image: recipe.finalImage, caption: recipe.shortDesc }];
 
   const activePhoto = gallery[Math.min(galleryIdx, gallery.length - 1)];
+  const stockEval = evaluateRecipeStock(recipe.id, planId, pantry);
 
   const toggleIng = (idx) => {
     setCheckedIngs((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -130,6 +147,76 @@ export default function RecipeModal({
           </div>
         </div>
 
+        {/* Live Pantry Stock Impact Section ("هتاخد كام من رصيدك؟") */}
+        {stockEval.rows.length > 0 && (
+          <div className="q-card q-card-tight" style={{ background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Package size={15} color="var(--emerald)" />
+                <h3 className="q-section-title" style={{ fontSize: '0.9rem' }}>
+                  سحب الوجبة من رصيد المطبخ
+                </h3>
+              </div>
+              <span className={`q-pill ${stockEval.allEnough ? 'q-pill-emerald' : 'q-pill-amber'}`}>
+                {stockEval.allEnough ? 'رصيدك يكفي ✓' : `ناقص ${stockEval.missingCount} عنصر`}
+              </span>
+            </div>
+
+            <div className="q-list">
+              {stockEval.rows.map((r) => (
+                <div key={r.itemId} className="q-list-row" style={{ paddingBlock: 7, gap: 8 }}>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>{r.name}</div>
+                    <div className="q-quiet num" style={{ fontSize: '0.74rem' }}>
+                      الوجبة هتاخد: <strong style={{ color: 'var(--ink)' }}>{formatQty(r.qty)} {r.unit}</strong>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {r.enough ? (
+                      <span className="num" style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--emerald)' }}>
+                        رصيدك {formatQty(r.available)} ← متبقي {formatQty(r.remaining)} {r.unit}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="num" style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--amber)' }}>
+                          رصيدك {formatQty(r.available)} (ناقص {formatQty(r.shortage)} {r.unit})
+                        </span>
+                        {onAddMissingToShopping && (
+                          <button
+                            type="button"
+                            className="q-btn q-btn-subtle q-btn-sm"
+                            style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                            onClick={() => onAddMissingToShopping({ [r.itemId]: r.shortage })}
+                          >
+                            <Plus size={11} /> شراء
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {!stockEval.allEnough && onAddMissingToShopping && (
+              <button
+                type="button"
+                className="q-btn q-btn-subtle q-btn-sm"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => {
+                  const missingMap = {};
+                  stockEval.rows.forEach((r) => {
+                    if (!r.enough) missingMap[r.itemId] = r.shortage;
+                  });
+                  onAddMissingToShopping(missingMap);
+                }}
+              >
+                <ShoppingCart size={13} /> أضف نواقص الوجبة دي لقائمة المشتريات
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Exact Ingredients Checklist */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -211,10 +298,24 @@ export default function RecipeModal({
         )}
 
         {/* Primary Action Footer */}
-        <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
+          {isSelectedForDay && onToggleDeduct && (
+            <button
+              type="button"
+              className={`q-btn q-btn-full ${isDeductedForDay ? 'q-btn-subtle' : 'q-btn-emerald'}`}
+              style={{ whiteSpace: 'normal', textAlign: 'center' }}
+              onClick={onToggleDeduct}
+            >
+              <Package size={15} />
+              {isDeductedForDay
+                ? 'تم الخصم من الرصيد ✓ (استرجاع)'
+                : 'تم التحضير — خصم من الرصيد'}
+            </button>
+          )}
           <button
             type="button"
-            className={`q-btn q-btn-full ${isSelectedForDay ? 'q-btn-emerald' : 'q-btn-primary'}`}
+            className={`q-btn q-btn-full ${isSelectedForDay ? 'q-btn-subtle' : 'q-btn-primary'}`}
+            style={{ whiteSpace: 'normal', textAlign: 'center' }}
             onClick={() => {
               onSelectForDay(recipe);
               onClose();
@@ -222,7 +323,7 @@ export default function RecipeModal({
           >
             <Flame size={15} />
             {isSelectedForDay
-              ? `مختارة ليوم ${selectedDayLabel} ✓ (إلغاء الاختيار)`
+              ? `مختارة ليوم ${selectedDayLabel} ✓ (إلغاء)`
               : `اختيار الوجبة ليوم ${selectedDayLabel}`}
           </button>
         </div>
