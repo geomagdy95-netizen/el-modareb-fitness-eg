@@ -657,10 +657,22 @@ export default function NutritionTab({
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {[
               { id: 'all', label: `الكل (${EGYPTIAN_RECIPES.length})` },
-              { id: 'breakfast', label: 'فطار (٤)' },
-              { id: 'lunch', label: 'غداء (٥)' },
-              { id: 'snack', label: 'سناكس (٤)' },
-              { id: 'dinner', label: 'عشاء (٤)' },
+              {
+                id: 'breakfast',
+                label: `فطار (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'breakfast').length})`,
+              },
+              {
+                id: 'lunch',
+                label: `غداء (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'lunch').length})`,
+              },
+              {
+                id: 'snack',
+                label: `سناكس (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'snack').length})`,
+              },
+              {
+                id: 'dinner',
+                label: `عشاء (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'dinner').length})`,
+              },
             ].map((cat) => (
               <button
                 key={cat.id}

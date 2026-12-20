@@ -20,7 +20,9 @@ import {
   getTodayKey,
   shouldIncreaseWeight,
 } from '../utils/storage';
+import { getLibraryForPlan } from '../data/exerciseLibrary';
 import ExerciseIllustration from './ExerciseIllustration';
+import ExerciseLibraryPanel from './ExerciseLibraryPanel';
 
 function EmomCard({ emomMinutes, rounds }) {
   const totalSeconds = rounds * 4 * 60;
@@ -425,7 +427,10 @@ export default function WorkoutsTab({
   onStartWorkoutFlow,
   onShowToast,
 }) {
-  const { EXERCISE_SCIENCE, PHASES, WARMUP_DRILLS, WORKOUT_DAYS } = usePlan();
+  const { EXERCISE_SCIENCE, PHASES, USER_PROFILE, WARMUP_DRILLS, WORKOUT_DAYS } = usePlan();
+  const planId = USER_PROFILE?.planId || 'male_main';
+  const libraryCount = getLibraryForPlan(planId).length;
+  const [workoutSubTab, setWorkoutSubTab] = useState('plan'); // 'plan' | 'library'
   const todayLog = getDailyLog(state);
   const autoPhase = getPhaseFromWeek(state.currentWeek);
   const [viewPhase, setViewPhase] = useState(autoPhase);
@@ -453,6 +458,32 @@ export default function WorkoutsTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Clean Top Switcher: Weekly Plan vs Scientific Exercise Library */}
+      <div className="q-segmented">
+        <button
+          type="button"
+          className={`q-seg-btn ${workoutSubTab === 'plan' ? 'active' : ''}`}
+          onClick={() => setWorkoutSubTab('plan')}
+        >
+          جدول الأسبوع
+        </button>
+        <button
+          type="button"
+          className={`q-seg-btn ${workoutSubTab === 'library' ? 'active' : ''}`}
+          onClick={() => setWorkoutSubTab('library')}
+        >
+          مكتبة التمارين ({libraryCount})
+        </button>
+      </div>
+
+      {workoutSubTab === 'library' ? (
+        <ExerciseLibraryPanel
+          planId={planId}
+          currentWeek={state.currentWeek}
+          onStartTimer={onStartTimer}
+        />
+      ) : (
+        <>
       {/* Clean 7-Day Strip */}
       <div className="q-day-strip" role="tablist" aria-label="أيام الأسبوع">
         {WORKOUT_DAYS.map((d) => (
@@ -662,6 +693,8 @@ export default function WorkoutsTab({
           />
         ))}
       </div>
+        </>
+      )}
     </div>
   );
 }

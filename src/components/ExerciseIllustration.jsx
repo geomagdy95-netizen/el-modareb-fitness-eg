@@ -206,6 +206,98 @@ const EXERCISE_GIFS = {
     thumb: 'delts/dumbbell-lateral-raise.thumb.webp',
     caption: 'رفرفة جانبية خفيفة لشد الكتفين والدراعات',
   },
+
+  // Scientific Progression Library Additions (Verified HTTP 200 GIFs)
+  'scapula-pushup': {
+    gif: 'serratus-anterior/incline-scapula-push-up.gif',
+    thumb: 'serratus-anterior/incline-scapula-push-up.thumb.webp',
+    caption: 'دفع لوحي الكتف للأمام والخلف لتنشيط السراتوس وحماية الكتف الشمال',
+  },
+  'side-hip-abduction': {
+    gif: 'abductors/side-hip-abduction.gif',
+    thumb: 'abductors/side-hip-abduction.gif',
+    caption: 'رفع الرجل الجانبي لتقوية الألوية الوسطى وتثبيت الحوض',
+  },
+  'shoulder-tap': {
+    gif: 'abs/shoulder-tap.gif',
+    thumb: 'abs/shoulder-tap.thumb.webp',
+    caption: 'لمس الكتف بالتبادل بدون ميلان الحوض لتقوية البطن اليمين والمضاد للدوران',
+  },
+  'kb-swing': {
+    gif: 'glutes/kettlebell-swing.gif',
+    thumb: 'glutes/kettlebell-swing.thumb.webp',
+    caption: 'مرجحة الكيتل بيل بدفع الحوض القوي وثبات الضهر',
+  },
+  'neutral-shoulder-press': {
+    gif: 'delts/dumbbell-seated-shoulder-press-parallel-grip.gif',
+    thumb: 'delts/dumbbell-seated-shoulder-press-parallel-grip.thumb.webp',
+    caption: 'ضغط كتف جالس بقبضة محايدة متوازية آمنة على مفصل الكتف الشمال',
+  },
+  'incline-hammer-press': {
+    gif: 'pectorals/dumbbell-incline-hammer-press.gif',
+    thumb: 'pectorals/dumbbell-incline-hammer-press.thumb.webp',
+    caption: 'ضغط صدر مائل بقبضة محايدة لزيادة قوة الصدر بأمان للكتف',
+  },
+  'incline-row': {
+    gif: 'upper-back/dumbbell-incline-row.gif',
+    thumb: 'upper-back/dumbbell-incline-row.thumb.webp',
+    caption: 'تجديف صدر مسنود بالدامبلين بدون أي تحميل على أسفل الضهر',
+  },
+  'bulgarian-split': {
+    gif: 'quads/dumbbell-single-leg-split-squat.gif',
+    thumb: 'quads/dumbbell-single-leg-split-squat.thumb.webp',
+    caption: 'سكوات بلغاري أحادي الجانب لمضاعفة قوة الرجلين والجلوتس',
+  },
+  'single-leg-rdl': {
+    gif: 'glutes/dumbbell-single-leg-deadlift.gif',
+    thumb: 'glutes/dumbbell-single-leg-deadlift.thumb.webp',
+    caption: 'رفعة رومانية على رجل واحدة لتوازن الحوض والبطن اليمين',
+  },
+  'db-pullover': {
+    gif: 'pectorals/dumbbell-pullover.gif',
+    thumb: 'pectorals/dumbbell-pullover.thumb.webp',
+    caption: 'بول أوفر بالدامبل لفتح القفص الصدري وتمديد منتصف الضهر واللاتس',
+  },
+  'lying-triceps': {
+    gif: 'triceps/dumbbell-lying-triceps-extension.gif',
+    thumb: 'triceps/dumbbell-lying-triceps-extension.thumb.webp',
+    caption: 'تمديد ترايسبس على الأرض بالدامبل بزاوية مريحة للكوع والكتف',
+  },
+  'calf-raise': {
+    gif: 'calves/dumbbell-standing-calf-raise.gif',
+    thumb: 'calves/dumbbell-standing-calf-raise.thumb.webp',
+    caption: 'رفع السمانة واقف بالدامبل لدعم الكاحل والمشي الطويل',
+  },
+  'kb-front-squat': {
+    gif: 'glutes/kettlebell-front-squat.gif',
+    thumb: 'glutes/kettlebell-front-squat.thumb.webp',
+    caption: 'سكوات أمامي بوزنين لقوة الفخدين واستقامة منتصف الضهر',
+  },
+  'renegade-row': {
+    gif: 'upper-back/kettlebell-alternating-renegade-row.gif',
+    thumb: 'upper-back/kettlebell-alternating-renegade-row.thumb.webp',
+    caption: 'تجديف بلانك متناوب لقوة الكور والضهر المضادة للدوران',
+  },
+  'kb-thruster': {
+    gif: 'delts/kettlebell-thruster.gif',
+    thumb: 'delts/kettlebell-thruster.thumb.webp',
+    caption: 'سكوات وضغط متكامل لحرق أعلى ولياقة عالية في المرحلة المتقدمة',
+  },
+  'full-pushup': {
+    gif: 'pectorals/push-up.gif',
+    thumb: 'pectorals/push-up.thumb.webp',
+    caption: 'ضغط أرضي كامل بتحكم بطيء وجسم مشدود كخط مستقيم',
+  },
+  'single-leg-bridge': {
+    gif: 'glutes/single-leg-bridge-with-outstretched-leg.gif',
+    thumb: 'glutes/single-leg-bridge-with-outstretched-leg.thumb.webp',
+    caption: 'جسر الألوية على رجل واحدة لأقصى قوة وتوازن بين اليمين والشمال',
+  },
+  'kb-clean-press': {
+    gif: 'delts/kettlebell-one-arm-clean-and-jerk.gif',
+    thumb: 'delts/kettlebell-one-arm-clean-and-jerk.thumb.webp',
+    caption: 'كلين وضغط فردي بالكيتل بيل لقوة رياضية شاملة بعد تأهيل الكتف',
+  },
 };
 
 export default function ExerciseIllustration({
