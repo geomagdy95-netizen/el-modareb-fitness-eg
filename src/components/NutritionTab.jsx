@@ -77,6 +77,7 @@ export default function NutritionTab({
   onUpdateDayLog,
   onUpdatePantry,
   onUpdateShoppingList,
+  onUpdateShoppingExtras,
   onPurchaseItems,
   onAddMissingToShopping,
   onToggleMealDeduct,
@@ -106,7 +107,9 @@ export default function NutritionTab({
   const legacySlots = state.ramadanMode ? EGYPTIAN_MEALS.ramadan : EGYPTIAN_MEALS.normal;
   const quickFoods = dayLog.quickFoods || [];
   const pantry = state.pantry || {};
-  const shoppingCount = Object.values(state.shoppingList || {}).filter((v) => Number(v) > 0).length;
+  const shoppingCount =
+    Object.values(state.shoppingList || {}).filter((v) => Number(v) > 0).length +
+    (Array.isArray(state.customShopping) ? state.customShopping.length : 0);
 
   const targetCalories =
     USER_PROFILE.dailyCalories +
@@ -393,7 +396,7 @@ export default function NutritionTab({
       </section>
 
       {/* Clean Single-Line 4-Segment Sub-Navigation */}
-      <div className="q-segmented">
+      <div className="q-segmented q-segmented-compact">
         <button
           type="button"
           className={`q-seg-btn ${subTab === 'planner' ? 'active' : ''}`}
@@ -759,6 +762,7 @@ export default function NutritionTab({
           weekDateKeys={weekDateKeys}
           onUpdatePantry={onUpdatePantry}
           onUpdateShoppingList={onUpdateShoppingList}
+          onUpdateShoppingExtras={onUpdateShoppingExtras}
           onPurchaseItems={onPurchaseItems}
           onShowToast={onShowToast}
         />

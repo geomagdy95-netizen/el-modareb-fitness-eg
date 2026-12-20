@@ -226,7 +226,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   const mutateHouseholdState = useCallback(
     (updater) => {
       setHouseholdState((prev) => {
-        const base = prev || { pantry: {}, shoppingList: {}, sharedMealsByDate: {} };
+        const base = prev || {
+          pantry: {},
+          shoppingList: {},
+          customShopping: [],
+          shoppingMeta: {},
+          sharedMealsByDate: {},
+        };
         const next = updater(base);
         queueHouseholdSave(next);
         return next;
@@ -236,7 +242,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   );
 
   // Build effective merged state so TodayTab, NutritionTab, RecipeModal & ShoppingPantryPanel
-  // seamlessly read shared family pantry, shoppingList, and shared daily meals when in a family!
+  // seamlessly read shared family pantry, shoppingList, customShopping, shoppingMeta & daily meals!
   const effectiveState = useMemo(() => {
     if (!currentUser.householdId || !householdState) return state;
     const mergedDailyLogs = { ...state.dailyLogs };
@@ -251,6 +257,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
       ...state,
       pantry: householdState.pantry || {},
       shoppingList: householdState.shoppingList || {},
+      customShopping: Array.isArray(householdState.customShopping)
+        ? householdState.customShopping
+        : [],
+      shoppingMeta:
+        householdState.shoppingMeta && typeof householdState.shoppingMeta === 'object'
+          ? householdState.shoppingMeta
+          : {},
       dailyLogs: mergedDailyLogs,
     };
   }, [state, currentUser.householdId, householdState]);
@@ -354,30 +367,66 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     setState((prev) => ({ ...prev, shoppingList: nextShopping }));
   };
 
-  const handlePurchaseItems = (boughtMap) => {
-    const applyPurchase = (curPantry, curShopping) => {
+  const handleUpdateShoppingExtras = (patch) => {
+    if (currentUser.householdId) {
+      mutateHouseholdState((prev) => ({ ...prev, ...patch }));
+      return;
+    }
+    setState((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handlePurchaseItems = (boughtMap, boughtCustomIds = []) => {
+    const boughtCustomSet = new Set(boughtCustomIds || []);
+    const applyPurchase = (curPantry, curShopping, curMeta, curCustom) => {
       const nextPantry = { ...(curPantry || {}) };
       const nextShopping = { ...(curShopping || {}) };
+      const nextMeta = { ...(curMeta || {}) };
       Object.entries(boughtMap || {}).forEach(([id, qty]) => {
         const addVal = Number(qty) || 0;
         if (addVal <= 0) return;
         nextPantry[id] = Number(((Number(nextPantry[id]) || 0) + addVal).toFixed(2));
         delete nextShopping[id];
+        delete nextMeta[id];
       });
-      return { nextPantry, nextShopping };
+      const nextCustom = Array.isArray(curCustom)
+        ? curCustom.filter((item) => !boughtCustomSet.has(item.id))
+        : [];
+      return { nextPantry, nextShopping, nextMeta, nextCustom };
     };
 
     if (currentUser.householdId) {
       mutateHouseholdState((prev) => {
-        const { nextPantry, nextShopping } = applyPurchase(prev.pantry, prev.shoppingList);
-        return { ...prev, pantry: nextPantry, shoppingList: nextShopping };
+        const { nextPantry, nextShopping, nextMeta, nextCustom } = applyPurchase(
+          prev.pantry,
+          prev.shoppingList,
+          prev.shoppingMeta,
+          prev.customShopping
+        );
+        return {
+          ...prev,
+          pantry: nextPantry,
+          shoppingList: nextShopping,
+          shoppingMeta: nextMeta,
+          customShopping: nextCustom,
+        };
       });
       return;
     }
 
     setState((prev) => {
-      const { nextPantry, nextShopping } = applyPurchase(prev.pantry, prev.shoppingList);
-      return { ...prev, pantry: nextPantry, shoppingList: nextShopping };
+      const { nextPantry, nextShopping, nextMeta, nextCustom } = applyPurchase(
+        prev.pantry,
+        prev.shoppingList,
+        prev.shoppingMeta,
+        prev.customShopping
+      );
+      return {
+        ...prev,
+        pantry: nextPantry,
+        shoppingList: nextShopping,
+        shoppingMeta: nextMeta,
+        customShopping: nextCustom,
+      };
     });
   };
 
@@ -681,6 +730,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
               onUpdateDayLog={handleUpdateDayLog}
               onUpdatePantry={handleUpdatePantry}
               onUpdateShoppingList={handleUpdateShoppingList}
+              onUpdateShoppingExtras={handleUpdateShoppingExtras}
               onPurchaseItems={handlePurchaseItems}
               onAddMissingToShopping={handleAddMissingToShopping}
               onToggleMealDeduct={handleToggleMealDeduct}

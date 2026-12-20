@@ -750,13 +750,22 @@ async function handleApi(request, env) {
       .bind(user.householdId)
       .first();
 
-    let parsed = { pantry: {}, shoppingList: {}, sharedMealsByDate: {} };
+    let parsed = {
+      pantry: {},
+      shoppingList: {},
+      customShopping: [],
+      shoppingMeta: {},
+      sharedMealsByDate: {},
+    };
     if (row?.state_json) {
       try {
         const raw = JSON.parse(row.state_json);
         parsed = {
           pantry: raw.pantry || {},
           shoppingList: raw.shoppingList || {},
+          customShopping: Array.isArray(raw.customShopping) ? raw.customShopping : [],
+          shoppingMeta:
+            raw.shoppingMeta && typeof raw.shoppingMeta === 'object' ? raw.shoppingMeta : {},
           sharedMealsByDate: raw.sharedMealsByDate || {},
         };
       } catch {
@@ -780,6 +789,11 @@ async function handleApi(request, env) {
       shoppingList:
         body.state.shoppingList && typeof body.state.shoppingList === 'object'
           ? body.state.shoppingList
+          : {},
+      customShopping: Array.isArray(body.state.customShopping) ? body.state.customShopping : [],
+      shoppingMeta:
+        body.state.shoppingMeta && typeof body.state.shoppingMeta === 'object'
+          ? body.state.shoppingMeta
           : {},
       sharedMealsByDate:
         body.state.sharedMealsByDate && typeof body.state.sharedMealsByDate === 'object'

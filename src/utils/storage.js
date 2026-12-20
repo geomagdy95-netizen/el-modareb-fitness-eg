@@ -46,6 +46,10 @@ export function createDefaultState(planProfile = null) {
     pantry: {},
     // Map of pantryItemId -> quantity selected to buy in shopping list
     shoppingList: {},
+    // Free-form custom shopping items outside the meal catalog
+    customShopping: [],
+    // Optional metadata per catalog shopping item ({ note, price, checked })
+    shoppingMeta: {},
     // Independent personal daily to-do list items
     todos: [],
     bodyEntries: [
@@ -75,6 +79,9 @@ export function normalizeState(parsed, planProfile = null) {
     pantry: parsed.pantry && typeof parsed.pantry === 'object' ? parsed.pantry : {},
     shoppingList:
       parsed.shoppingList && typeof parsed.shoppingList === 'object' ? parsed.shoppingList : {},
+    customShopping: Array.isArray(parsed.customShopping) ? parsed.customShopping : [],
+    shoppingMeta:
+      parsed.shoppingMeta && typeof parsed.shoppingMeta === 'object' ? parsed.shoppingMeta : {},
     todos: Array.isArray(parsed.todos) ? parsed.todos : [],
     bodyEntries:
       Array.isArray(parsed.bodyEntries) && parsed.bodyEntries.length > 0
