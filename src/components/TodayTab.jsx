@@ -132,7 +132,7 @@ export default function TodayTab({
     Number(todayLog.shoulderPain ?? 0) >= 4 || Number(todayLog.backTightness ?? 0) >= 4;
 
   const totalCompletedWorkouts = Object.values(state.dailyLogs || {}).filter((l) => l?.workoutDone).length;
-  const hasAnySelectedMeal = Object.keys(todayLog.selectedRecipes || {}).length > 0;
+  const hasAnySelectedMeal = Object.keys(todayLog.mealsSelected || {}).length > 0;
   const showWelcomeCard =
     !state.onboardingDismissed && totalCompletedWorkouts === 0 && !hasAnySelectedMeal;
 

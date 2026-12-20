@@ -142,6 +142,103 @@ export function isCloudDirty(userId) {
   }
 }
 
+const LAST_USER_KEY = 'qawam_last_auth_user_v1';
+
+export function saveLastAuthUser(user) {
+  if (!user || !user.id) return;
+  try {
+    const safeProfile = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      planId: user.planId,
+      householdId: user.householdId || null,
+      household: user.household || null,
+    };
+    localStorage.setItem(LAST_USER_KEY, JSON.stringify(safeProfile));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadLastAuthUser() {
+  try {
+    const raw = localStorage.getItem(LAST_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLastAuthUser() {
+  try {
+    localStorage.removeItem(LAST_USER_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function saveHouseholdCache(householdId, hState) {
+  if (!householdId || !hState) return;
+  try {
+    localStorage.setItem(`qawam_hh_cache_${householdId}`, JSON.stringify(hState));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadHouseholdCache(householdId) {
+  if (!householdId) return null;
+  try {
+    const raw = localStorage.getItem(`qawam_hh_cache_${householdId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function mergeHouseholdPatch(base, patch) {
+  const next = { ...(base || {}) };
+  Object.entries(patch || {}).forEach(([k, v]) => {
+    if (
+      (k === 'sharedMealsByDate' || k === 'sharedDeductedSlotsByDate') &&
+      v &&
+      typeof v === 'object'
+    ) {
+      next[k] = { ...(next[k] || {}), ...v };
+    } else {
+      next[k] = v;
+    }
+  });
+  return next;
+}
+
+export function loadHouseholdOutbox(householdId) {
+  if (!householdId) return null;
+  try {
+    const raw = localStorage.getItem(`qawam_hh_outbox_${householdId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveHouseholdOutbox(householdId, patch) {
+  if (!householdId) return;
+  try {
+    const key = `qawam_hh_outbox_${householdId}`;
+    if (!patch || Object.keys(patch).length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(patch));
+  } catch {
+    // ignore
+  }
+}
+
 export function loadState(userId = null, planProfile = null) {
   try {
     const key = getStorageKeyForUser(userId);

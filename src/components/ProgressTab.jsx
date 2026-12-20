@@ -7,71 +7,102 @@ import {
   getTodayKey,
 } from '../utils/storage';
 
-function MinimalWeightChart({ entries, profile }) {
+function MinimalMetricChart({ entries, profile, metric = 'weightKg' }) {
   const width = 600;
   const height = 190;
-  const padL = 38;
+  const padL = 42;
   const padR = 16;
   const padT = 18;
   const padB = 30;
 
-  const weights = entries.map((e) => e.weightKg);
-  const minW = Math.min(profile.targetWeightMin - 2, ...weights) - 2;
-  const maxW = Math.max(profile.startWeightKg + 2, ...weights) + 2;
+  const isWeight = metric === 'weightKg';
+  const isWaist = metric === 'waistCm';
+  const unit = isWeight ? 'كجم' : isWaist ? 'سم' : '%';
+  const label = isWeight ? 'منحنى تقدم الوزن' : isWaist ? 'منحنى مقاس الوسط' : 'منحنى نسبة الدهون';
+
+  const points = (entries || [])
+    .filter((e) => typeof e[metric] === 'number' && !Number.isNaN(e[metric]))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (points.length === 0) {
+    return (
+      <div
+        style={{
+          padding: '28px 14px',
+          textAlign: 'center',
+          borderRadius: 14,
+          background: 'var(--bg)',
+          border: '1px dashed var(--hairline-strong)',
+        }}
+      >
+        <p className="q-quiet">
+          {isWaist
+            ? 'لسه مفيش قياسات وسط متسجّلة — اضغط "سجّل قياس" أو اربط ميزانك الذكي.'
+            : 'لسه مفيش قياسات نسبة دهون متسجّلة — اربط الميزان الذكي أو سجّلها يدوياً.'}
+        </p>
+      </div>
+    );
+  }
+
+  const values = points.map((e) => e[metric]);
+  const rawMin = isWeight ? Math.min(profile.targetWeightMin - 2, ...values) : Math.min(...values);
+  const rawMax = isWeight ? Math.max(profile.startWeightKg + 2, ...values) : Math.max(...values);
+  const padVal = isWeight ? 2 : Math.max(2, (rawMax - rawMin) * 0.2 || 3);
+  const minV = rawMin - padVal;
+  const maxV = rawMax + padVal;
 
   const mapX = (i) => {
-    if (entries.length <= 1) return padL + (width - padL - padR) / 2;
-    return padL + (i / (entries.length - 1)) * (width - padL - padR);
+    if (points.length <= 1) return padL + (width - padL - padR) / 2;
+    return padL + (i / (points.length - 1)) * (width - padL - padR);
   };
-  const mapY = (w) => padT + ((maxW - w) / (maxW - minW)) * (height - padT - padB);
+  const mapY = (v) => padT + ((maxV - v) / Math.max(0.1, maxV - minV)) * (height - padT - padB);
 
-  const pathD = entries
-    .map((e, i) => `${i === 0 ? 'M' : 'L'} ${mapX(i).toFixed(1)} ${mapY(e.weightKg).toFixed(1)}`)
+  const pathD = points
+    .map((e, i) => `${i === 0 ? 'M' : 'L'} ${mapX(i).toFixed(1)} ${mapY(e[metric]).toFixed(1)}`)
     .join(' ');
 
-  const targetTopY = mapY(profile.targetWeightMax);
-  const targetBottomY = mapY(profile.targetWeightMin);
+  const ticks = Array.from({ length: 4 }, (_, i) =>
+    Number((maxV - ((maxV - minV) * i) / 3).toFixed(1))
+  );
 
-  const span = profile.startWeightKg - profile.targetWeightMin;
-  const step = Math.max(4, Math.round(span / 3));
-  const ticks = [
-    profile.startWeightKg,
-    profile.startWeightKg - step,
-    profile.startWeightKg - step * 2,
-    profile.targetWeightMin,
-  ];
+  const targetTopY = isWeight ? mapY(profile.targetWeightMax) : 0;
+  const targetBottomY = isWeight ? mapY(profile.targetWeightMin) : 0;
 
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
       style={{ width: '100%', height: 'auto', display: 'block' }}
       role="img"
-      aria-label="منحنى تقدم الوزن"
+      aria-label={label}
     >
-      <rect
-        x={padL}
-        y={targetTopY}
-        width={width - padL - padR}
-        height={Math.max(18, targetBottomY - targetTopY)}
-        fill="var(--emerald)"
-        opacity="0.12"
-        rx="6"
-      />
-      <text
-        x={(padL + (width - padR)) / 2}
-        y={targetTopY + 13}
-        textAnchor="middle"
-        fontSize="10"
-        fill="var(--emerald)"
-        fontWeight="600"
-      >
-        هدف ٦ شهور ({profile.targetWeightMin}–{profile.targetWeightMax} كجم)
-      </text>
+      {isWeight && (
+        <>
+          <rect
+            x={padL}
+            y={targetTopY}
+            width={width - padL - padR}
+            height={Math.max(18, targetBottomY - targetTopY)}
+            fill="var(--emerald)"
+            opacity="0.12"
+            rx="6"
+          />
+          <text
+            x={(padL + (width - padR)) / 2}
+            y={targetTopY + 13}
+            textAnchor="middle"
+            fontSize="10"
+            fill="var(--emerald)"
+            fontWeight="600"
+          >
+            هدف ٦ شهور ({profile.targetWeightMin}–{profile.targetWeightMax} كجم)
+          </text>
+        </>
+      )}
 
-      {ticks.map((val) => {
+      {ticks.map((val, idx) => {
         const y = mapY(val);
         return (
-          <g key={val}>
+          <g key={`${val}-${idx}`}>
             <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="var(--hairline)" strokeDasharray="3 3" />
             <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="var(--quiet)" fontWeight="600">
               {val}
@@ -80,20 +111,20 @@ function MinimalWeightChart({ entries, profile }) {
         );
       })}
 
-      {entries.length > 1 && (
+      {points.length > 1 && (
         <path d={pathD} fill="none" stroke="var(--emerald)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
       )}
 
-      {entries.map((e, i) => {
+      {points.map((e, i) => {
         const cx = mapX(i);
-        const cy = mapY(e.weightKg);
+        const cy = mapY(e[metric]);
         return (
           <g key={e.id || i}>
             <circle cx={cx} cy={cy} r="5" fill="var(--surface)" stroke="var(--emerald)" strokeWidth="2.8" />
             <text x={cx} y={cy - 10} textAnchor="middle" fontSize="10" fill="var(--ink)" fontWeight="700">
-              {e.weightKg}
+              {e[metric]}{metric === 'bodyFatPct' ? '%' : ''}
             </text>
-            {(i === 0 || i === entries.length - 1 || entries.length <= 6) && (
+            {(i === 0 || i === points.length - 1 || points.length <= 6) && (
               <text x={cx} y={height - 8} textAnchor="middle" fontSize="9.5" fill="var(--quiet)">
                 {e.date.slice(5)}
               </text>
@@ -101,6 +132,9 @@ function MinimalWeightChart({ entries, profile }) {
           </g>
         );
       })}
+      <text x={width - padR} y={12} textAnchor="end" fontSize="9.5" fill="var(--quiet)">
+        ({unit})
+      </text>
     </svg>
   );
 }
@@ -116,6 +150,7 @@ export default function ProgressTab({
   const { MILESTONES, USER_PROFILE, WORKOUT_DAYS } = usePlan();
   const weightStats = getLatestWeightStats(state.bodyEntries, USER_PROFILE.startWeightKg);
   const [subTab, setSubTab] = useState('milestones');
+  const [chartMetric, setChartMetric] = useState('weightKg'); // 'weightKg' | 'waistCm' | 'bodyFatPct'
   const [modalOpen, setModalOpen] = useState(false);
 
   const [date, setDate] = useState(getTodayKey());
@@ -134,10 +169,14 @@ export default function ProgressTab({
   const [waistChanged, setWaistChanged] = useState('yes');
 
   useEffect(() => {
-    if (modalOpen) {
-      setDate(getTodayKey());
-      setWeightKg(String(weightStats.current));
-    }
+    if (!modalOpen) return undefined;
+    setDate(getTodayKey());
+    setWeightKg(String(weightStats.current));
+    const onKey = (e) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [modalOpen, weightStats.current]);
 
   const targetCalories =
@@ -220,7 +259,7 @@ export default function ProgressTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Weight Hero + Smart Scale Body Composition + Chart */}
+      {/* Weight Hero + Smart Scale Body Composition + Multi-Metric Chart */}
       <section className="q-card">
         <div className="q-section-head" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
           <div>
@@ -266,7 +305,25 @@ export default function ProgressTab({
           </div>
         </div>
 
-        <MinimalWeightChart entries={weightStats.entries} profile={USER_PROFILE} />
+        {/* Chart Metric Switcher (Weight / Waist / Body Fat %) */}
+        <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+          {[
+            { id: 'weightKg', label: 'الوزن (كجم)' },
+            { id: 'waistCm', label: 'الوسط (سم)' },
+            { id: 'bodyFatPct', label: 'الدهون (%)' },
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={`q-pill ${chartMetric === m.id ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+              onClick={() => setChartMetric(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        <MinimalMetricChart entries={state.bodyEntries} profile={USER_PROFILE} metric={chartMetric} />
       </section>
 
       {/* Clean 2-Segment Switcher */}

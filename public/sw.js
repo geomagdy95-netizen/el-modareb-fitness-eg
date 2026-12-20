@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qawam-shell-v3';
+const CACHE_NAME = 'qawam-shell-v4';
 const APP_SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
@@ -26,13 +26,40 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
+  // Navigation requests: Network-first so new deployments appear immediately, fallback to cached shell offline
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/'))
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match('/'))
     );
     return;
   }
 
+  // Cache-First for immutable hashed Vite chunks (/assets/*) and meal photos (/meals/*)
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/meals/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Other static files: Network-first with cache fallback
   event.respondWith(
     fetch(event.request)
       .then((res) => {

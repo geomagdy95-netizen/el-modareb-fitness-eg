@@ -197,6 +197,16 @@ export default function GuidedSessionFlow({
     };
   }, [open]);
 
+  // Allow Escape key to exit session flow cleanly on desktop
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   // Countdown ticker
   useEffect(() => {
     if (!timerRunning) return undefined;

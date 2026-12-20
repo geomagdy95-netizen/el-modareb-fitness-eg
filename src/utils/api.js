@@ -45,6 +45,13 @@ export function logout() {
   return requestJson('/api/auth/logout', { method: 'POST' });
 }
 
+export function changePassword({ currentPassword, newPassword }) {
+  return requestJson('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
 export function fetchCloudState() {
   return requestJson('/api/state', { method: 'GET' });
 }

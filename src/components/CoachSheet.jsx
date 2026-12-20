@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Clock,
   Download,
+  KeyRound,
   LogOut,
   Moon,
   ShieldAlert,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
 import { exportStateAsJson, getTrafficLight } from '../utils/storage';
+import { changePassword } from '../utils/api';
 import ExerciseIllustration from './ExerciseIllustration';
 import AdminUsersPanel from './AdminUsersPanel';
 import DeviceSyncPanel from './DeviceSyncPanel';
@@ -42,11 +44,24 @@ export default function CoachSheet({
   const [dbMin, setDbMin] = useState(String(state.equipment.dbMinKg));
   const [dbMax, setDbMax] = useState(String(state.equipment.dbMaxKg));
   const [kbWeight, setKbWeight] = useState(String(state.equipment.kettlebellKg));
+  const [pwOpen, setPwOpen] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
   const fileInputRef = useRef(null);
 
   React.useEffect(() => {
     if (open) setSection(initialSection);
   }, [open, initialSection]);
+
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -347,32 +362,94 @@ export default function CoachSheet({
               )}
             </form>
 
-            {/* Account & Logout */}
+            {/* Account, Change Password & Logout */}
             {currentUser && onLogout && (
               <div
                 className="q-card q-card-tight"
                 style={{
                   background: 'var(--bg)',
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
+                  flexDirection: 'column',
                   gap: 10,
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{currentUser.name}</div>
-                  <div className="q-quiet" dir="ltr" style={{ textAlign: 'right' }}>
-                    {currentUser.email}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{currentUser.name}</div>
+                    <div className="q-quiet" dir="ltr" style={{ textAlign: 'right' }}>
+                      {currentUser.email}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="q-btn q-btn-subtle q-btn-sm"
+                      onClick={() => setPwOpen((v) => !v)}
+                    >
+                      <KeyRound size={13} /> كلمة السر
+                    </button>
+                    <button
+                      type="button"
+                      className="q-btn q-btn-subtle q-btn-sm"
+                      style={{ color: 'var(--red)' }}
+                      onClick={onLogout}
+                    >
+                      <LogOut size={14} /> خروج
+                    </button>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="q-btn q-btn-subtle q-btn-sm"
-                  style={{ color: 'var(--red)' }}
-                  onClick={onLogout}
-                >
-                  <LogOut size={14} /> خروج
-                </button>
+
+                {pwOpen && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (newPw.length < 6) {
+                        onShowToast('كلمة السر الجديدة لازم تكون ٦ حروف على الأقل');
+                        return;
+                      }
+                      setPwBusy(true);
+                      try {
+                        const res = await changePassword({ currentPassword: curPw, newPassword: newPw });
+                        if (res.ok) {
+                          setCurPw('');
+                          setNewPw('');
+                          setPwOpen(false);
+                          onShowToast('تم تغيير كلمة السر بنجاح ✓');
+                        } else {
+                          onShowToast(res.data?.error || 'تعذر تغيير كلمة السر');
+                        }
+                      } catch {
+                        onShowToast('محتاج إنترنت لتغيير كلمة السر');
+                      } finally {
+                        setPwBusy(false);
+                      }
+                    }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}
+                  >
+                    <input
+                      type="password"
+                      dir="ltr"
+                      required
+                      className="q-input"
+                      placeholder="كلمة السر الحالية"
+                      value={curPw}
+                      onChange={(e) => setCurPw(e.target.value)}
+                    />
+                    <input
+                      type="password"
+                      dir="ltr"
+                      minLength={6}
+                      required
+                      className="q-input"
+                      placeholder="كلمة السر الجديدة (٦ حروف على الأقل)"
+                      value={newPw}
+                      onChange={(e) => setNewPw(e.target.value)}
+                    />
+                    <button type="submit" className="q-btn q-btn-primary q-btn-sm" disabled={pwBusy}>
+                      {pwBusy ? 'جاري الحفظ...' : 'حفظ كلمة السر الجديدة'}
+                    </button>
+                  </form>
+                )}
               </div>
             )}
 

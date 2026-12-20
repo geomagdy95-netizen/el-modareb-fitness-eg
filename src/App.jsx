@@ -10,15 +10,23 @@ import {
   Utensils,
 } from 'lucide-react';
 import {
+  clearLastAuthUser,
   countPendingTodosForDate,
   getDailyLog,
   getPhaseFromWeek,
   getSuggestedDayNumber,
   getTodayKey,
   isCloudDirty,
+  loadHouseholdCache,
+  loadHouseholdOutbox,
+  loadLastAuthUser,
   loadState,
   markCloudDirty,
+  mergeHouseholdPatch,
   normalizeState,
+  saveHouseholdCache,
+  saveHouseholdOutbox,
+  saveLastAuthUser,
   saveState,
 } from './utils/storage';
 import {
@@ -72,6 +80,47 @@ function TabFallback() {
   );
 }
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="q-card" style={{ textAlign: 'center', padding: '28px 18px', display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
+          <strong style={{ fontSize: '0.96rem' }}>تعذر تحميل القسم ده دلوقتي</strong>
+          <p className="q-quiet" style={{ maxWidth: 320 }}>
+            لو أنت أوفلاين لأول مرة بعد التحديث، وصّل النت ثواني واضغط إعادة المحاولة وهيتحفظ على جهازك بعدها.
+          </p>
+          <button
+            type="button"
+            className="q-btn q-btn-primary q-btn-sm"
+            onClick={() => {
+              this.setState({ hasError: false });
+              if (this.props.onRetry) this.props.onRetry();
+            }}
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   const [previewPlanId, setPreviewPlanId] = useState(null);
   const effectivePlanId =
@@ -86,12 +135,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'synced'
   ); // 'synced' | 'saving' | 'offline'
 
-  // Shared Family Household state (when currentUser.householdId is set)
+  // Shared Family Household state (hydrated immediately from local cache for offline supermarkets!)
   const [household, setHousehold] = useState(currentUser.household || null);
-  const [householdState, setHouseholdState] = useState(null);
+  const [householdState, setHouseholdState] = useState(() =>
+    currentUser.householdId ? loadHouseholdCache(currentUser.householdId) : null
+  );
   const householdReadyRef = useRef(false);
   const householdSyncTimerRef = useRef(null);
-  const pendingHouseholdPatchRef = useRef({});
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -199,10 +249,38 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     };
   }, [currentUser.id, currentUser.planId, pushLocalStateToCloud]);
 
+  // Flush any persisted offline household outbox patches to Cloudflare D1
+  const flushHouseholdOutbox = useCallback(async () => {
+    const hId = currentUser.householdId;
+    if (!hId) return true;
+    const queued = loadHouseholdOutbox(hId);
+    if (!queued) return true;
+    setSyncStatus('saving');
+    try {
+      const res = await patchHouseholdState(queued);
+      if (res.ok && res.data?.state) {
+        saveHouseholdOutbox(hId, null);
+        saveHouseholdCache(hId, res.data.state);
+        setHouseholdState(res.data.state);
+        setSyncStatus('synced');
+        return true;
+      }
+      setSyncStatus('offline');
+      return false;
+    } catch {
+      setSyncStatus('offline');
+      return false;
+    }
+  }, [currentUser.householdId]);
+
   // Pull fresh watch/scale webhook data when returning to app — OR flush pending offline edits first!
   useEffect(() => {
     const syncOnReturn = async () => {
-      if (document.visibilityState !== 'visible' || syncTimerRef.current) return;
+      if (document.visibilityState !== 'visible') return;
+      if (currentUser.householdId && loadHouseholdOutbox(currentUser.householdId)) {
+        await flushHouseholdOutbox();
+      }
+      if (syncTimerRef.current) return;
       if (isCloudDirty(currentUser.id)) {
         await pushLocalStateToCloud(stateRef.current);
         return;
@@ -235,35 +313,38 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [currentUser.id, currentUser.planId, pushLocalStateToCloud]);
+  }, [currentUser.id, currentUser.planId, currentUser.householdId, pushLocalStateToCloud, flushHouseholdOutbox]);
 
-  // Fetch Shared Family Household state from Cloudflare D1
+  // Fetch Shared Family Household state from Cloudflare D1 (flushing offline outbox first!)
   const refreshHousehold = useCallback(
     async (silent = true) => {
-      if (!currentUser.householdId) {
+      const hId = currentUser.householdId;
+      if (!hId) {
         setHousehold(null);
         setHouseholdState(null);
         householdReadyRef.current = false;
         return;
       }
-      if (householdSyncTimerRef.current || Object.keys(pendingHouseholdPatchRef.current).length > 0) {
-        return;
+      if (householdSyncTimerRef.current) return;
+      if (loadHouseholdOutbox(hId)) {
+        const flushed = await flushHouseholdOutbox();
+        if (!flushed) return;
       }
       try {
         const res = await fetchHouseholdState();
         if (res.ok && res.data?.household) {
+          const freshState = res.data.state || { pantry: {}, shoppingList: {}, sharedMealsByDate: {} };
           setHousehold(res.data.household);
-          setHouseholdState(
-            res.data.state || { pantry: {}, shoppingList: {}, sharedMealsByDate: {} }
-          );
+          setHouseholdState(freshState);
+          saveHouseholdCache(hId, freshState);
           householdReadyRef.current = true;
           if (!silent) showToast('تم تحديث وجبات ومخزون العيلة ✓');
         }
       } catch {
-        // ignore offline errors
+        // Stay cleanly on cached household state while offline
       }
     },
-    [currentUser.householdId, showToast]
+    [currentUser.householdId, flushHouseholdOutbox, showToast]
   );
 
   useEffect(() => {
@@ -309,47 +390,27 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     };
   }, [state, currentUser.id, cloudReady, pushLocalStateToCloud]);
 
-  // Conflict-free granular PATCH accumulator for shared family household state
+  // Conflict-free granular PATCH accumulator persisted to localStorage Outbox (safe in offline supermarkets!)
   const queueHouseholdPatch = useCallback(
     (patch) => {
-      if (!currentUser.householdId || !patch) return;
-      const acc = pendingHouseholdPatchRef.current;
-      Object.entries(patch).forEach(([k, v]) => {
-        if (
-          (k === 'sharedMealsByDate' || k === 'sharedDeductedSlotsByDate') &&
-          v &&
-          typeof v === 'object'
-        ) {
-          acc[k] = { ...(acc[k] || {}), ...v };
-        } else {
-          acc[k] = v;
-        }
-      });
+      const hId = currentUser.householdId;
+      if (!hId || !patch) return;
+      const mergedOutbox = mergeHouseholdPatch(loadHouseholdOutbox(hId), patch);
+      saveHouseholdOutbox(hId, mergedOutbox);
 
       setSyncStatus('saving');
       clearTimeout(householdSyncTimerRef.current);
-      householdSyncTimerRef.current = setTimeout(async () => {
+      householdSyncTimerRef.current = setTimeout(() => {
         householdSyncTimerRef.current = null;
-        const payload = { ...pendingHouseholdPatchRef.current };
-        pendingHouseholdPatchRef.current = {};
-        try {
-          const res = await patchHouseholdState(payload);
-          if (res.ok && res.data?.state) {
-            setHouseholdState(res.data.state);
-            setSyncStatus('synced');
-          } else {
-            setSyncStatus('offline');
-          }
-        } catch {
-          setSyncStatus('offline');
-        }
+        flushHouseholdOutbox();
       }, 400);
     },
-    [currentUser.householdId]
+    [currentUser.householdId, flushHouseholdOutbox]
   );
 
   const mutateHouseholdState = useCallback(
     (updater, patchBuilder = null) => {
+      const hId = currentUser.householdId;
       setHouseholdState((prev) => {
         const base = prev || {
           pantry: {},
@@ -361,12 +422,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           sharedDeductedSlotsByDate: {},
         };
         const next = updater(base);
+        if (hId) saveHouseholdCache(hId, next);
         const patch = patchBuilder ? patchBuilder(next, base) : next;
         queueHouseholdPatch(patch);
         return next;
       });
     },
-    [queueHouseholdPatch]
+    [currentUser.householdId, queueHouseholdPatch]
   );
 
   // Build effective merged state so TodayTab, NutritionTab, RecipeModal & ShoppingPantryPanel
@@ -949,98 +1011,100 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
             />
           )}
 
-          <Suspense fallback={<TabFallback />}>
-            {activeTab === 'todos' && (
-              <TodosTab
-                state={state}
-                onChangeTodos={(nextTodos) => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({
-                    ...prev,
-                    todos: nextTodos,
-                  }));
-                }}
-                onShowToast={showToast}
-              />
-            )}
+          <AppErrorBoundary resetKey={activeTab}>
+            <Suspense fallback={<TabFallback />}>
+              {activeTab === 'todos' && (
+                <TodosTab
+                  state={state}
+                  onChangeTodos={(nextTodos) => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({
+                      ...prev,
+                      todos: nextTodos,
+                    }));
+                  }}
+                  onShowToast={showToast}
+                />
+              )}
 
-            {activeTab === 'workouts' && (
-              <WorkoutsTab
-                state={effectiveState}
-                selectedDay={selectedDay}
-                onSelectDay={setSelectedDay}
-                onUpdateDaily={handleUpdateDaily}
-                onSaveExercise={handleSaveExercise}
-                onChangeWeek={(w) => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({ ...prev, currentWeek: w }));
-                }}
-                onStartTimer={startTimer}
-                onStartWorkoutFlow={startWorkoutFlow}
-                onShowToast={showToast}
-              />
-            )}
+              {activeTab === 'workouts' && (
+                <WorkoutsTab
+                  state={effectiveState}
+                  selectedDay={selectedDay}
+                  onSelectDay={setSelectedDay}
+                  onUpdateDaily={handleUpdateDaily}
+                  onSaveExercise={handleSaveExercise}
+                  onChangeWeek={(w) => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({ ...prev, currentWeek: w }));
+                  }}
+                  onStartTimer={startTimer}
+                  onStartWorkoutFlow={startWorkoutFlow}
+                  onShowToast={showToast}
+                />
+              )}
 
-            {activeTab === 'nutrition' && (
-              <NutritionTab
-                state={effectiveState}
-                household={household}
-                familySize={effectiveFamilySize}
-                onChangeFamilySize={handleUpdateFamilySize}
-                sharedMealsByDate={householdState?.sharedMealsByDate || null}
-                onRefreshHousehold={() => refreshHousehold(false)}
-                onUpdateDayLog={handleUpdateDayLog}
-                onUpdatePantry={handleUpdatePantry}
-                onUpdateShoppingList={handleUpdateShoppingList}
-                onUpdateShoppingExtras={handleUpdateShoppingExtras}
-                onPurchaseItems={handlePurchaseItems}
-                onAddMissingToShopping={handleAddMissingToShopping}
-                onToggleMealDeduct={handleToggleMealDeduct}
-                onToggleRamadan={() => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
-                }}
-                onToggleBreastfeeding={() => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({ ...prev, breastfeedingMode: !prev.breastfeedingMode }));
-                }}
-                onShowToast={showToast}
-              />
-            )}
+              {activeTab === 'nutrition' && (
+                <NutritionTab
+                  state={effectiveState}
+                  household={household}
+                  familySize={effectiveFamilySize}
+                  onChangeFamilySize={handleUpdateFamilySize}
+                  sharedMealsByDate={householdState?.sharedMealsByDate || null}
+                  onRefreshHousehold={() => refreshHousehold(false)}
+                  onUpdateDayLog={handleUpdateDayLog}
+                  onUpdatePantry={handleUpdatePantry}
+                  onUpdateShoppingList={handleUpdateShoppingList}
+                  onUpdateShoppingExtras={handleUpdateShoppingExtras}
+                  onPurchaseItems={handlePurchaseItems}
+                  onAddMissingToShopping={handleAddMissingToShopping}
+                  onToggleMealDeduct={handleToggleMealDeduct}
+                  onToggleRamadan={() => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
+                  }}
+                  onToggleBreastfeeding={() => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({ ...prev, breastfeedingMode: !prev.breastfeedingMode }));
+                  }}
+                  onShowToast={showToast}
+                />
+              )}
 
-            {activeTab === 'progress' && (
-              <ProgressTab
-                state={effectiveState}
-                onAddBodyEntry={(entry) => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
-                }}
-                onDeleteBodyEntry={(id) => {
-                  if (guardPreviewWrite()) return;
-                  const removed = stateRef.current.bodyEntries.find((e) => e.id === id);
-                  setState((prev) => ({
-                    ...prev,
-                    bodyEntries: prev.bodyEntries.filter((e) => e.id !== id),
-                  }));
-                  if (removed) {
-                    showToast('تم حذف القياس', () => {
-                      setState((prev) => ({
-                        ...prev,
-                        bodyEntries: prev.bodyEntries.some((e) => e.id === removed.id)
-                          ? prev.bodyEntries
-                          : [...prev.bodyEntries, removed],
-                      }));
-                    });
-                  } else {
-                    showToast('تم حذف القياس');
-                  }
-                }}
-                onOpenSettings={() => openCoachSheet('settings')}
-                onOpenDevices={() => openCoachSheet('devices')}
-                onShowToast={showToast}
-              />
-            )}
-          </Suspense>
+              {activeTab === 'progress' && (
+                <ProgressTab
+                  state={effectiveState}
+                  onAddBodyEntry={(entry) => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
+                  }}
+                  onDeleteBodyEntry={(id) => {
+                    if (guardPreviewWrite()) return;
+                    const removed = stateRef.current.bodyEntries.find((e) => e.id === id);
+                    setState((prev) => ({
+                      ...prev,
+                      bodyEntries: prev.bodyEntries.filter((e) => e.id !== id),
+                    }));
+                    if (removed) {
+                      showToast('تم حذف القياس', () => {
+                        setState((prev) => ({
+                          ...prev,
+                          bodyEntries: prev.bodyEntries.some((e) => e.id === removed.id)
+                            ? prev.bodyEntries
+                            : [...prev.bodyEntries, removed],
+                        }));
+                      });
+                    } else {
+                      showToast('تم حذف القياس');
+                    }
+                  }}
+                  onOpenSettings={() => openCoachSheet('settings')}
+                  onOpenDevices={() => openCoachSheet('devices')}
+                  onShowToast={showToast}
+                />
+              )}
+            </Suspense>
+          </AppErrorBoundary>
         </main>
 
         {/* Clean 5-Tab Mobile Bottom Nav */}
@@ -1080,87 +1144,89 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
         )}
 
         {/* Lazy-Mounted Full-Screen Overlays & Slide-Over Sheets */}
-        <Suspense fallback={null}>
-          {sessionFlow.open && (
-            <GuidedSessionFlow
-              open={sessionFlow.open}
-              mode={sessionFlow.mode}
-              dayNumber={sessionFlow.dayNumber}
-              phaseId={sessionFlow.phaseId}
-              state={effectiveState}
-              onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
-              onUpdateDaily={handleUpdateDaily}
-              onSaveExercise={handleSaveExercise}
-              onSwitchToBackFlow={startBackFlow}
-              onShowToast={showToast}
-            />
-          )}
+        <AppErrorBoundary resetKey={`${sessionFlow.open}-${morningFlowOpen}-${coachSheetOpen}`}>
+          <Suspense fallback={null}>
+            {sessionFlow.open && (
+              <GuidedSessionFlow
+                open={sessionFlow.open}
+                mode={sessionFlow.mode}
+                dayNumber={sessionFlow.dayNumber}
+                phaseId={sessionFlow.phaseId}
+                state={effectiveState}
+                onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
+                onUpdateDaily={handleUpdateDaily}
+                onSaveExercise={handleSaveExercise}
+                onSwitchToBackFlow={startBackFlow}
+                onShowToast={showToast}
+              />
+            )}
 
-          {morningFlowOpen && (
-            <MorningCheckinFlow
-              open={morningFlowOpen}
-              state={effectiveState}
-              onClose={() => setMorningFlowOpen(false)}
-              onSaveCheckin={(entry) => {
-                if (guardPreviewWrite()) return;
-                setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
-                handleUpdateDaily({
-                  shoulderPain: entry.shoulderPain,
-                  backTightness: entry.backTightness,
-                });
-              }}
-              onShowToast={showToast}
-            />
-          )}
+            {morningFlowOpen && (
+              <MorningCheckinFlow
+                open={morningFlowOpen}
+                state={effectiveState}
+                onClose={() => setMorningFlowOpen(false)}
+                onSaveCheckin={(entry) => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
+                  handleUpdateDaily({
+                    shoulderPain: entry.shoulderPain,
+                    backTightness: entry.backTightness,
+                  });
+                }}
+                onShowToast={showToast}
+              />
+            )}
 
-          {coachSheetOpen && (
-            <CoachSheet
-              open={coachSheetOpen}
-              initialSection={coachSection}
-              state={effectiveState}
-              currentUser={currentUser}
-              previewPlanId={previewPlanId}
-              onChangePreviewPlan={setPreviewPlanId}
-              onHouseholdChanged={async () => {
-                await onRefreshUser();
-                await refreshHousehold(true);
-              }}
-              onMergeDeviceRecords={(records) => {
-                if (guardPreviewWrite()) return;
-                setState((prev) => mergeHealthRecordsIntoState(prev, records));
-              }}
-              onReloadCloudState={(nextRawState) => {
-                const ownPlan = getPlanById(currentUser.planId);
-                const normalized = normalizeState(nextRawState, ownPlan.USER_PROFILE);
-                skipNextCloudSave.current = true;
-                setState(normalized);
-                saveState(normalized, currentUser.id);
-              }}
-              onLogout={onLogout}
-              onClose={() => setCoachSheetOpen(false)}
-              onToggleTheme={toggleTheme}
-              onToggleRamadan={() => {
-                if (guardPreviewWrite()) return;
-                setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
-              }}
-              onChangeWeek={(w) => {
-                if (guardPreviewWrite()) return;
-                setState((prev) => ({ ...prev, currentWeek: w }));
-              }}
-              onUpdateEquipment={(eq) => {
-                if (guardPreviewWrite()) return;
-                setState((prev) => ({ ...prev, equipment: eq }));
-              }}
-              onImportState={(imported) => {
-                if (guardPreviewWrite()) return;
-                setState(imported);
-              }}
-              onStartTimer={startTimer}
-              onStartBackFlow={startBackFlow}
-              onShowToast={showToast}
-            />
-          )}
-        </Suspense>
+            {coachSheetOpen && (
+              <CoachSheet
+                open={coachSheetOpen}
+                initialSection={coachSection}
+                state={effectiveState}
+                currentUser={currentUser}
+                previewPlanId={previewPlanId}
+                onChangePreviewPlan={setPreviewPlanId}
+                onHouseholdChanged={async () => {
+                  await onRefreshUser();
+                  await refreshHousehold(true);
+                }}
+                onMergeDeviceRecords={(records) => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => mergeHealthRecordsIntoState(prev, records));
+                }}
+                onReloadCloudState={(nextRawState) => {
+                  const ownPlan = getPlanById(currentUser.planId);
+                  const normalized = normalizeState(nextRawState, ownPlan.USER_PROFILE);
+                  skipNextCloudSave.current = true;
+                  setState(normalized);
+                  saveState(normalized, currentUser.id);
+                }}
+                onLogout={onLogout}
+                onClose={() => setCoachSheetOpen(false)}
+                onToggleTheme={toggleTheme}
+                onToggleRamadan={() => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
+                }}
+                onChangeWeek={(w) => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, currentWeek: w }));
+                }}
+                onUpdateEquipment={(eq) => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, equipment: eq }));
+                }}
+                onImportState={(imported) => {
+                  if (guardPreviewWrite()) return;
+                  setState(imported);
+                }}
+                onStartTimer={startTimer}
+                onStartBackFlow={startBackFlow}
+                onShowToast={showToast}
+              />
+            )}
+          </Suspense>
+        </AppErrorBoundary>
 
         {toast && (
           <div className="q-toast" role="status" aria-live="polite">
@@ -1200,18 +1266,29 @@ export default function App() {
         return;
       }
       if (res.ok && res.data?.authenticated && res.data?.user) {
+        saveLastAuthUser(res.data.user);
         setCurrentUser(res.data.user);
         setAuthStatus('authenticated');
         return;
       }
       if (res.ok && res.data?.needsSetup) {
+        clearLastAuthUser();
         setCurrentUser(null);
         setAuthStatus('needs_setup');
         return;
       }
+      // Explicit server rejection (session expired/logged out) -> clear offline session cache
+      clearLastAuthUser();
       setCurrentUser(null);
       setAuthStatus('unauthenticated');
     } catch {
+      // Offline cold-start: keep returning users inside the app using their local cached profile & data
+      const cachedUser = loadLastAuthUser();
+      if (cachedUser) {
+        setCurrentUser(cachedUser);
+        setAuthStatus('authenticated');
+        return;
+      }
       if (!silent) {
         setCurrentUser(null);
         setAuthStatus('unauthenticated');
@@ -1221,6 +1298,9 @@ export default function App() {
 
   useEffect(() => {
     checkSession(false);
+    const onOnline = () => checkSession(true);
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
   }, [checkSession]);
 
   const handleLogout = async () => {
@@ -1229,6 +1309,7 @@ export default function App() {
     } catch {
       // ignore
     }
+    clearLastAuthUser();
     setCurrentUser(null);
     setAuthStatus('unauthenticated');
   };
@@ -1238,6 +1319,7 @@ export default function App() {
       <AuthGate
         status={authStatus}
         onAuthenticated={(user) => {
+          saveLastAuthUser(user);
           setCurrentUser(user);
           setAuthStatus('authenticated');
         }}
@@ -1247,10 +1329,12 @@ export default function App() {
   }
 
   return (
-    <AuthenticatedApp
-      currentUser={currentUser}
-      onRefreshUser={() => checkSession(true)}
-      onLogout={handleLogout}
-    />
+    <AppErrorBoundary onRetry={() => window.location.reload()}>
+      <AuthenticatedApp
+        currentUser={currentUser}
+        onRefreshUser={() => checkSession(true)}
+        onLogout={handleLogout}
+      />
+    </AppErrorBoundary>
   );
 }

@@ -25,11 +25,15 @@ export default function MorningCheckinFlow({
   const [energy, setEnergy] = useState(4);
 
   useEffect(() => {
-    if (open) {
-      setWeightKg(latest);
-      setStep(1);
-    }
-  }, [open, latest]);
+    if (!open) return undefined;
+    setWeightKg(latest);
+    setStep(1);
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, latest, onClose]);
 
   if (!open) return null;
 

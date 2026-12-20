@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, Home, Plus, Trash2, Users } from 'lucide-react';
+import { Eye, Home, KeyRound, Plus, Trash2, Users } from 'lucide-react';
 import { PLAN_LIST } from '../data/plansRegistry';
 import {
   adminCreateHousehold,
@@ -34,6 +34,12 @@ export default function AdminUsersPanel({
   const [planId, setPlanId] = useState('doha_postpartum');
   const [userHouseholdId, setUserHouseholdId] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // 2-tap delete confirmations & inline admin password reset
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState(null);
+  const [resetPwUserId, setResetPwUserId] = useState(null);
+  const [resetPwValue, setResetPwValue] = useState('');
+  const [resetPwBusy, setResetPwBusy] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -76,6 +82,14 @@ export default function AdminUsersPanel({
         initialState: {
           pantry: currentState?.pantry || {},
           shoppingList: currentState?.shoppingList || {},
+          customShopping: Array.isArray(currentState?.customShopping)
+            ? currentState.customShopping
+            : [],
+          shoppingMeta:
+            currentState?.shoppingMeta && typeof currentState.shoppingMeta === 'object'
+              ? currentState.shoppingMeta
+              : {},
+          familySize: currentState?.familySize || Math.max(1, unlinkedIds.length),
           sharedMealsByDate: initialMeals,
         },
       });
@@ -93,6 +107,12 @@ export default function AdminUsersPanel({
   };
 
   const handleDeleteFamily = async (hId, hName) => {
+    const key = `fam:${hId}`;
+    if (confirmDeleteKey !== key) {
+      setConfirmDeleteKey(key);
+      return;
+    }
+    setConfirmDeleteKey(null);
     const res = await adminDeleteHousehold(hId);
     if (res.ok) {
       onShowToast(`تم فك ربط عائلة ${hName}`);
@@ -156,6 +176,12 @@ export default function AdminUsersPanel({
   };
 
   const handleDelete = async (userId, userName) => {
+    const key = `usr:${userId}`;
+    if (confirmDeleteKey !== key) {
+      setConfirmDeleteKey(key);
+      return;
+    }
+    setConfirmDeleteKey(null);
     const res = await adminDeleteUser(userId);
     if (res.ok) {
       setUsers((prev) => prev.filter((u) => u.id !== userId));
@@ -163,6 +189,27 @@ export default function AdminUsersPanel({
       if (onHouseholdChanged) onHouseholdChanged();
     } else {
       onShowToast(res.data?.error || 'تعذر الحذف');
+    }
+  };
+
+  const handleResetUserPassword = async (e, userId, userName) => {
+    e.preventDefault();
+    if (resetPwValue.length < 6) {
+      onShowToast('كلمة السر لازم تكون ٦ حروف على الأقل');
+      return;
+    }
+    setResetPwBusy(true);
+    try {
+      const res = await adminUpdateUser(userId, { password: resetPwValue });
+      if (res.ok) {
+        setResetPwUserId(null);
+        setResetPwValue('');
+        onShowToast(`تم تغيير كلمة سر ${userName} ✓`);
+      } else {
+        onShowToast(res.data?.error || 'تعذر تغيير كلمة السر');
+      }
+    } finally {
+      setResetPwBusy(false);
     }
   };
 
@@ -194,12 +241,17 @@ export default function AdminUsersPanel({
                   </div>
                   <button
                     type="button"
-                    className="q-btn q-btn-ghost q-btn-sm"
-                    style={{ color: 'var(--red)' }}
+                    className={`q-btn q-btn-sm ${confirmDeleteKey === `fam:${h.id}` ? 'q-btn-primary' : 'q-btn-ghost'}`}
+                    style={
+                      confirmDeleteKey === `fam:${h.id}`
+                        ? { background: 'var(--red)', color: '#fff' }
+                        : { color: 'var(--red)' }
+                    }
                     aria-label={`فك ربط ${h.name}`}
                     onClick={() => handleDeleteFamily(h.id, h.name)}
                   >
                     <Trash2 size={14} />
+                    {confirmDeleteKey === `fam:${h.id}` && <span>تأكيد؟</span>}
                   </button>
                 </div>
               );
@@ -341,18 +393,58 @@ export default function AdminUsersPanel({
                       {u.email}
                     </div>
                   </div>
-                  {u.id !== currentUser?.id && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <button
                       type="button"
                       className="q-btn q-btn-ghost q-btn-sm"
-                      style={{ color: 'var(--red)' }}
-                      aria-label={`حذف ${u.name}`}
-                      onClick={() => handleDelete(u.id, u.name)}
+                      aria-label={`تغيير كلمة سر ${u.name}`}
+                      onClick={() => {
+                        setResetPwUserId((cur) => (cur === u.id ? null : u.id));
+                        setResetPwValue('');
+                      }}
                     >
-                      <Trash2 size={14} />
+                      <KeyRound size={14} />
                     </button>
-                  )}
+                    {u.id !== currentUser?.id && (
+                      <button
+                        type="button"
+                        className={`q-btn q-btn-sm ${confirmDeleteKey === `usr:${u.id}` ? 'q-btn-primary' : 'q-btn-ghost'}`}
+                        style={
+                          confirmDeleteKey === `usr:${u.id}`
+                            ? { background: 'var(--red)', color: '#fff' }
+                            : { color: 'var(--red)' }
+                        }
+                        aria-label={`حذف ${u.name}`}
+                        onClick={() => handleDelete(u.id, u.name)}
+                      >
+                        <Trash2 size={14} />
+                        {confirmDeleteKey === `usr:${u.id}` && <span>تأكيد؟</span>}
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {resetPwUserId === u.id && (
+                  <form
+                    onSubmit={(e) => handleResetUserPassword(e, u.id, u.name)}
+                    style={{ display: 'flex', gap: 6, alignItems: 'center' }}
+                  >
+                    <input
+                      type="password"
+                      dir="ltr"
+                      minLength={6}
+                      required
+                      className="q-input"
+                      style={{ flex: 1, padding: '7px 10px', fontSize: '0.8rem' }}
+                      placeholder="كلمة سر جديدة (٦ حروف+)"
+                      value={resetPwValue}
+                      onChange={(e) => setResetPwValue(e.target.value)}
+                    />
+                    <button type="submit" className="q-btn q-btn-primary q-btn-sm" disabled={resetPwBusy}>
+                      {resetPwBusy ? '...' : 'حفظ'}
+                    </button>
+                  </form>
+                )}
 
                 <div className={households.length > 0 ? 'q-grid-2' : ''}>
                   <select

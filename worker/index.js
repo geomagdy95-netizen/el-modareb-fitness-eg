@@ -10,12 +10,19 @@ const ALLOWED_PLANS = new Set(['male_main', 'doha_postpartum']);
 
 let schemaReady = false;
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+};
+
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      ...SECURITY_HEADERS,
       ...extraHeaders,
     },
   });
@@ -262,14 +269,16 @@ async function getAuthenticatedUser(request, env) {
 async function createSessionForUser(userId, env, isHttps) {
   const rawToken = generateToken();
   const tokenHash = await sha256Hex(rawToken);
+  const nowSec = Math.floor(Date.now() / 1000);
   const maxAge = SESSION_DAYS * 24 * 60 * 60;
-  const expiresAt = Math.floor(Date.now() / 1000) + maxAge;
+  const expiresAt = nowSec + maxAge;
 
-  await env.DB.prepare(
-    'INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)'
-  )
-    .bind(tokenHash, userId, expiresAt, new Date().toISOString())
-    .run();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(nowSec),
+    env.DB.prepare(
+      'INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)'
+    ).bind(tokenHash, userId, expiresAt, new Date().toISOString()),
+  ]);
 
   return buildSessionCookie(rawToken, isHttps, maxAge);
 }
@@ -691,6 +700,27 @@ async function handleApi(request, env) {
   const user = await getAuthenticatedUser(request, env);
   if (!user) {
     return json({ error: 'غير مصرح — سجل دخولك أولاً.' }, 401);
+  }
+
+  // 4b. POST /api/auth/change-password — Authenticated self-service password change
+  if (path === '/api/auth/change-password' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const currentPassword = String(body?.currentPassword || '');
+    const newPassword = String(body?.newPassword || '');
+    if (!currentPassword || newPassword.length < 6) {
+      return json({ error: 'اكتب كلمة السر الحالية وكلمة سر جديدة (٦ حروف على الأقل).' }, 400);
+    }
+    const row = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?')
+      .bind(user.id)
+      .first();
+    if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
+      return json({ error: 'كلمة السر الحالية غير صحيحة.' }, 401);
+    }
+    const nextHash = await hashPassword(newPassword);
+    await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+      .bind(nextHash, user.id)
+      .run();
+    return json({ ok: true });
   }
 
   // 5. GET /api/state — Personal user state
@@ -1134,6 +1164,15 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+    const assetRes = await env.ASSETS.fetch(request);
+    const headers = new Headers(assetRes.headers);
+    Object.entries(SECURITY_HEADERS).forEach(([k, v]) => {
+      if (!headers.has(k)) headers.set(k, v);
+    });
+    return new Response(assetRes.body, {
+      status: assetRes.status,
+      statusText: assetRes.statusText,
+      headers,
+    });
   },
 };

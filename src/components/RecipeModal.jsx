@@ -45,12 +45,17 @@ export default function RecipeModal({
   const [servings, setServings] = useState(() => Math.max(1, Number(familySize) || 1));
 
   useEffect(() => {
-    if (!recipe) return;
+    if (!recipe) return undefined;
     const lastIdx = Math.max(0, (recipe.prepGallery?.length || 1) - 1);
     setGalleryIdx(lastIdx);
     setCheckedIngs({});
     setServings(Math.max(1, Number(familySize) || 1));
-  }, [recipe?.id, familySize]);
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [recipe?.id, familySize, onClose]);
 
   if (!recipe) return null;
 
