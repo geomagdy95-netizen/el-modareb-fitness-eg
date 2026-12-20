@@ -2,10 +2,14 @@ import React from 'react';
 import {
   ArrowLeft,
   Check,
+  ListTodo,
   Minus,
   Plus,
   ShieldAlert,
+  Sparkles,
+  Utensils,
   Watch,
+  X,
 } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
 import { computeDayNutrition } from '../data/egyptianRecipes';
@@ -81,6 +85,8 @@ function JointMiniSelector({ label, value, onChange }) {
 
 export default function TodayTab({
   state,
+  pendingTodosCount = 0,
+  onDismissOnboarding,
   onUpdateDaily,
   onGoToWorkoutDay,
   onStartWorkoutFlow,
@@ -112,8 +118,9 @@ export default function TodayTab({
   const todayKcal = nutritionTotals.kcal;
   const todayProtein = nutritionTotals.protein;
 
+  const waterTargetLiters = Number(USER_PROFILE.dailyWaterLiters) || 2.5;
   const waterLiters = (todayLog.waterMl || 0) / 1000;
-  const waterDone = waterLiters >= 2.5;
+  const waterDone = waterLiters >= waterTargetLiters;
   const stepsDone = (todayLog.steps || 0) >= phase.stepsTarget;
   const proteinDone = todayProtein >= USER_PROFILE.dailyProteinMin;
 
@@ -124,8 +131,73 @@ export default function TodayTab({
   const hasRedJoint =
     Number(todayLog.shoulderPain ?? 0) >= 4 || Number(todayLog.backTightness ?? 0) >= 4;
 
+  const totalCompletedWorkouts = Object.values(state.dailyLogs || {}).filter((l) => l?.workoutDone).length;
+  const hasAnySelectedMeal = Object.keys(todayLog.selectedRecipes || {}).length > 0;
+  const showWelcomeCard =
+    !state.onboardingDismissed && totalCompletedWorkouts === 0 && !hasAnySelectedMeal;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* First-Day Quick Start Card (auto-hides once user starts or dismisses) */}
+      {showWelcomeCard && (
+        <section
+          className="q-card q-card-tight"
+          style={{
+            background: 'var(--emerald-soft)',
+            borderColor: 'var(--emerald-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.92rem' }}>
+              <Sparkles size={15} color="var(--emerald)" />
+              <span>أول يوم ليك في قَوَام — ابدأ بـ ٣ خطوات</span>
+            </div>
+            {onDismissOnboarding && (
+              <button
+                type="button"
+                className="q-icon-btn"
+                style={{ width: 26, height: 26 }}
+                aria-label="إخفاء بطاقة البداية"
+                onClick={onDismissOnboarding}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="q-btn q-btn-subtle q-btn-sm"
+              style={{ flex: '1 1 110px' }}
+              onClick={() => onNavigate('nutrition')}
+            >
+              <Utensils size={13} /> ١. خطّط وجباتك
+            </button>
+            <button
+              type="button"
+              className="q-btn q-btn-primary q-btn-sm"
+              style={{ flex: '1 1 110px' }}
+              onClick={() => onStartWorkoutFlow(todayWorkout.dayNumber)}
+            >
+              ٢. ابدأ أول تمرينة
+            </button>
+            {onOpenDevices && (
+              <button
+                type="button"
+                className="q-btn q-btn-subtle q-btn-sm"
+                style={{ flex: '1 1 110px' }}
+                onClick={onOpenDevices}
+              >
+                <Watch size={13} /> ٣. اربط ساعتك
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Main Minimal Focus Card — One Tap Starts Full Guided Flow */}
       <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
@@ -318,6 +390,37 @@ export default function TodayTab({
                 <span dir="ltr">+2,000</span>
               </button>
             </div>
+          </div>
+
+          {/* 5. Quiet Bridge to Daily To-Do List */}
+          <div className="q-list-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+              <span
+                className={`q-check-circle ${pendingTodosCount === 0 ? 'checked' : ''}`}
+                style={
+                  pendingTodosCount > 0
+                    ? { borderColor: 'var(--emerald-border)', color: 'var(--emerald)' }
+                    : undefined
+                }
+              >
+                {pendingTodosCount === 0 ? <Check size={13} /> : <ListTodo size={13} />}
+              </span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>مهامك اليومية</div>
+                <div className="q-quiet num">
+                  {pendingTodosCount === 0
+                    ? 'خلّصت كل مهام النهاردة ✓'
+                    : `باقي ${pendingTodosCount} ${pendingTodosCount === 1 ? 'مهمة' : 'مهام'} النهاردة`}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="q-btn q-btn-subtle q-btn-sm"
+              onClick={() => onNavigate('todos')}
+            >
+              افتح
+            </button>
           </div>
         </div>
       </section>

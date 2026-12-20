@@ -391,9 +391,15 @@ export default function ShoppingPantryPanel({
   };
 
   const handleClearAllShopping = () => {
+    const prevList = { ...shoppingList };
+    const prevCustom = [...customShopping];
+    const prevMeta = { ...shoppingMeta };
     onUpdateShoppingList({});
     onUpdateShoppingExtras?.({ customShopping: [], shoppingMeta: {} });
-    onShowToast('تم تفريغ قائمة المشتريات');
+    onShowToast('تم تفريغ قائمة المشتريات', () => {
+      onUpdateShoppingList(prevList);
+      onUpdateShoppingExtras?.({ customShopping: prevCustom, shoppingMeta: prevMeta });
+    });
   };
 
   // --- Copy / Share List for WhatsApp ---

@@ -35,6 +35,7 @@ export function createDefaultState(planProfile = null) {
     currentWeek: 1,
     ramadanMode: false,
     breastfeedingMode: false,
+    onboardingDismissed: false,
     equipment: {
       dbMinKg: hasKb ? 2 : 1,
       dbMaxKg: hasKb ? 15 : 6,
@@ -69,12 +70,26 @@ export function createDefaultState(planProfile = null) {
   };
 }
 
+function pruneOldCompletedTodos(todos) {
+  if (!Array.isArray(todos)) return [];
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - 90);
+  const cutoffKey = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+  return todos.filter((t) => {
+    if (!t) return false;
+    if (t.repeatDaily) return true;
+    if (t.completed && t.date && t.date < cutoffKey) return false;
+    return true;
+  });
+}
+
 export function normalizeState(parsed, planProfile = null) {
   const def = createDefaultState(planProfile);
   if (!parsed || typeof parsed !== 'object') return def;
   return {
     ...def,
     ...parsed,
+    onboardingDismissed: Boolean(parsed.onboardingDismissed),
     equipment: { ...def.equipment, ...(parsed.equipment || {}) },
     dailyLogs: parsed.dailyLogs || {},
     exerciseHistory: parsed.exerciseHistory || {},
@@ -88,12 +103,43 @@ export function normalizeState(parsed, planProfile = null) {
       parsed.familySize && Number(parsed.familySize) >= 1
         ? Math.min(12, Math.round(Number(parsed.familySize)))
         : null,
-    todos: Array.isArray(parsed.todos) ? parsed.todos : [],
+    todos: pruneOldCompletedTodos(parsed.todos),
     bodyEntries:
       Array.isArray(parsed.bodyEntries) && parsed.bodyEntries.length > 0
         ? parsed.bodyEntries
         : def.bodyEntries,
   };
+}
+
+export function countPendingTodosForDate(todos, dateKey = getTodayKey()) {
+  if (!Array.isArray(todos)) return 0;
+  return todos.filter((t) => {
+    if (!t) return false;
+    const active = t.repeatDaily ? !t.startDate || t.startDate <= dateKey : t.date === dateKey;
+    if (!active) return false;
+    const done = t.repeatDaily ? Boolean(t.completedDates && t.completedDates[dateKey]) : Boolean(t.completed);
+    return !done;
+  }).length;
+}
+
+export function markCloudDirty(userId, dirty) {
+  if (!userId) return;
+  try {
+    const key = `qawam_dirty_${userId}`;
+    if (dirty) localStorage.setItem(key, String(Date.now()));
+    else localStorage.removeItem(key);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function isCloudDirty(userId) {
+  if (!userId) return false;
+  try {
+    return Boolean(localStorage.getItem(`qawam_dirty_${userId}`));
+  } catch {
+    return false;
+  }
 }
 
 export function loadState(userId = null, planProfile = null) {

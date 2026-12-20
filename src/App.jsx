@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck,
   Dumbbell,
@@ -10,11 +10,14 @@ import {
   Utensils,
 } from 'lucide-react';
 import {
+  countPendingTodosForDate,
   getDailyLog,
   getPhaseFromWeek,
   getSuggestedDayNumber,
   getTodayKey,
+  isCloudDirty,
   loadState,
+  markCloudDirty,
   normalizeState,
   saveState,
 } from './utils/storage';
@@ -23,22 +26,24 @@ import {
   fetchHouseholdState,
   fetchMe,
   logout,
+  patchHouseholdState,
   saveCloudState,
-  saveHouseholdState,
 } from './utils/api';
 import { getPlanById, PlanProvider } from './data/plansRegistry';
 import { getScaledRecipeStockUsage } from './data/pantryCatalog';
 import { mergeHealthRecordsIntoState } from './utils/deviceSync';
 import AuthGate from './components/AuthGate';
 import TodayTab from './components/TodayTab';
-import TodosTab, { countPendingTodosForDate } from './components/TodosTab';
-import WorkoutsTab from './components/WorkoutsTab';
-import NutritionTab from './components/NutritionTab';
-import ProgressTab from './components/ProgressTab';
-import CoachSheet from './components/CoachSheet';
 import TimerBar from './components/TimerBar';
-import GuidedSessionFlow from './components/GuidedSessionFlow';
-import MorningCheckinFlow from './components/MorningCheckinFlow';
+
+// Code-split heavy tabs and overlays so initial mobile bundle stays ultra-fast
+const TodosTab = lazy(() => import('./components/TodosTab'));
+const WorkoutsTab = lazy(() => import('./components/WorkoutsTab'));
+const NutritionTab = lazy(() => import('./components/NutritionTab'));
+const ProgressTab = lazy(() => import('./components/ProgressTab'));
+const CoachSheet = lazy(() => import('./components/CoachSheet'));
+const GuidedSessionFlow = lazy(() => import('./components/GuidedSessionFlow'));
+const MorningCheckinFlow = lazy(() => import('./components/MorningCheckinFlow'));
 
 const NAV_ITEMS = [
   { id: 'today', label: 'اليوم', icon: CalendarCheck },
@@ -59,24 +64,40 @@ function QawamLogoMark() {
   );
 }
 
+function TabFallback() {
+  return (
+    <div className="q-card" style={{ textAlign: 'center', padding: '32px 18px' }}>
+      <span className="q-quiet">جاري التحميل...</span>
+    </div>
+  );
+}
+
 function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   const [previewPlanId, setPreviewPlanId] = useState(null);
   const effectivePlanId =
     currentUser?.role === 'admin' && previewPlanId ? previewPlanId : currentUser?.planId || 'male_main';
   const plan = getPlanById(effectivePlanId);
+  const isPreviewingOther =
+    currentUser?.role === 'admin' && previewPlanId && previewPlanId !== currentUser.planId;
 
   const [state, setState] = useState(() => loadState(currentUser.id, plan.USER_PROFILE));
   const [cloudReady, setCloudReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState(() =>
+    typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'synced'
+  ); // 'synced' | 'saving' | 'offline'
 
   // Shared Family Household state (when currentUser.householdId is set)
   const [household, setHousehold] = useState(currentUser.household || null);
-  const [householdState, setHouseholdState] = useState(null); // { pantry, shoppingList, sharedMealsByDate }
+  const [householdState, setHouseholdState] = useState(null);
   const householdReadyRef = useRef(false);
   const householdSyncTimerRef = useRef(null);
+  const pendingHouseholdPatchRef = useRef({});
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const [activeTab, setActiveTab] = useState('today');
   const [selectedDay, setSelectedDay] = useState(() => getSuggestedDayNumber());
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(null); // { msg, onUndo? }
 
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
   const [coachSection, setCoachSection] = useState('back');
@@ -87,6 +108,16 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
 
   const syncTimerRef = useRef(null);
   const skipNextCloudSave = useRef(true);
+
+  const showToast = useCallback((msg, onUndo = null) => {
+    setToast(msg ? { msg, onUndo } : null);
+  }, []);
+
+  const guardPreviewWrite = useCallback(() => {
+    if (!isPreviewingOther) return false;
+    showToast('وضع معاينة فقط — اضغط "رجوع لخطتي" للتعديل');
+    return true;
+  }, [isPreviewingOther, showToast]);
 
   useEffect(() => {
     setHousehold(currentUser.household || null);
@@ -106,7 +137,30 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     };
   }, []);
 
-  // Load personal cloud state from Cloudflare D1 on login
+  // Push local state safely to D1 (clearing dirty flag only on confirmed HTTP 200)
+  const pushLocalStateToCloud = useCallback(
+    async (snapshot) => {
+      setSyncStatus('saving');
+      try {
+        const res = await saveCloudState(snapshot);
+        if (res.ok) {
+          markCloudDirty(currentUser.id, false);
+          setSyncStatus('synced');
+          return true;
+        }
+        markCloudDirty(currentUser.id, true);
+        setSyncStatus('offline');
+        return false;
+      } catch {
+        markCloudDirty(currentUser.id, true);
+        setSyncStatus('offline');
+        return false;
+      }
+    },
+    [currentUser.id]
+  );
+
+  // Load personal cloud state from Cloudflare D1 on login (offline-safe: push dirty local edits first!)
   useEffect(() => {
     let active = true;
     const ownPlan = getPlanById(currentUser.planId);
@@ -114,47 +168,74 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     skipNextCloudSave.current = true;
     setState(localInitial);
 
-    fetchCloudState()
-      .then((res) => {
+    const bootstrap = async () => {
+      try {
+        if (isCloudDirty(currentUser.id)) {
+          await pushLocalStateToCloud(localInitial);
+          if (active) setCloudReady(true);
+          return;
+        }
+        const res = await fetchCloudState();
         if (!active) return;
         if (res.ok && res.data?.state) {
           const normalized = normalizeState(res.data.state, ownPlan.USER_PROFILE);
           skipNextCloudSave.current = true;
           setState(normalized);
           saveState(normalized, currentUser.id);
+          setSyncStatus('synced');
         } else if (res.ok && res.data?.state === null) {
-          saveCloudState(localInitial).catch(() => {});
+          await pushLocalStateToCloud(localInitial);
         }
-      })
-      .catch(() => {})
-      .finally(() => {
+      } catch {
+        if (active) setSyncStatus('offline');
+      } finally {
         if (active) setCloudReady(true);
-      });
+      }
+    };
 
+    bootstrap();
     return () => {
       active = false;
     };
-  }, [currentUser.id, currentUser.planId]);
+  }, [currentUser.id, currentUser.planId, pushLocalStateToCloud]);
 
-  // Pull fresh watch/scale webhook data automatically when returning to the app
+  // Pull fresh watch/scale webhook data when returning to app — OR flush pending offline edits first!
   useEffect(() => {
-    const onVisible = () => {
+    const syncOnReturn = async () => {
       if (document.visibilityState !== 'visible' || syncTimerRef.current) return;
+      if (isCloudDirty(currentUser.id)) {
+        await pushLocalStateToCloud(stateRef.current);
+        return;
+      }
       const ownPlan = getPlanById(currentUser.planId);
-      fetchCloudState()
-        .then((res) => {
-          if (res.ok && res.data?.state && !syncTimerRef.current) {
-            const normalized = normalizeState(res.data.state, ownPlan.USER_PROFILE);
-            skipNextCloudSave.current = true;
-            setState(normalized);
-            saveState(normalized, currentUser.id);
-          }
-        })
-        .catch(() => {});
+      try {
+        const res = await fetchCloudState();
+        if (res.ok && res.data?.state && !syncTimerRef.current && !isCloudDirty(currentUser.id)) {
+          const normalized = normalizeState(res.data.state, ownPlan.USER_PROFILE);
+          skipNextCloudSave.current = true;
+          setState(normalized);
+          saveState(normalized, currentUser.id);
+          setSyncStatus('synced');
+        }
+      } catch {
+        setSyncStatus('offline');
+      }
     };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [currentUser.id, currentUser.planId]);
+
+    const onOnline = () => {
+      syncOnReturn();
+    };
+    const onOffline = () => setSyncStatus('offline');
+
+    document.addEventListener('visibilitychange', syncOnReturn);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      document.removeEventListener('visibilitychange', syncOnReturn);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [currentUser.id, currentUser.planId, pushLocalStateToCloud]);
 
   // Fetch Shared Family Household state from Cloudflare D1
   const refreshHousehold = useCallback(
@@ -165,6 +246,9 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
         householdReadyRef.current = false;
         return;
       }
+      if (householdSyncTimerRef.current || Object.keys(pendingHouseholdPatchRef.current).length > 0) {
+        return;
+      }
       try {
         const res = await fetchHouseholdState();
         if (res.ok && res.data?.household) {
@@ -173,13 +257,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
             res.data.state || { pantry: {}, shoppingList: {}, sharedMealsByDate: {} }
           );
           householdReadyRef.current = true;
-          if (!silent) setToast('تم تحديث وجبات ومخزون العيلة ✓');
+          if (!silent) showToast('تم تحديث وجبات ومخزون العيلة ✓');
         }
       } catch {
         // ignore offline errors
       }
     },
-    [currentUser.householdId]
+    [currentUser.householdId, showToast]
   );
 
   useEffect(() => {
@@ -193,7 +277,18 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     }
   }, [activeTab, currentUser.householdId, refreshHousehold]);
 
-  // Persist personal state locally + debounced sync to Cloudflare D1
+  // Gentle 30-second live household poll while actively viewing Nutrition tab
+  useEffect(() => {
+    if (!currentUser.householdId || activeTab !== 'nutrition') return undefined;
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshHousehold(true);
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [currentUser.householdId, activeTab, refreshHousehold]);
+
+  // Persist personal state locally + debounced offline-safe sync to Cloudflare D1
   useEffect(() => {
     saveState(state, currentUser.id);
     if (!cloudReady) return;
@@ -201,30 +296,60 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
       skipNextCloudSave.current = false;
       return;
     }
+    markCloudDirty(currentUser.id, true);
+    setSyncStatus('saving');
     clearTimeout(syncTimerRef.current);
     syncTimerRef.current = setTimeout(() => {
       syncTimerRef.current = null;
-      saveCloudState(state).catch(() => {});
-    }, 1000);
+      pushLocalStateToCloud(state);
+    }, 900);
     return () => {
       clearTimeout(syncTimerRef.current);
       syncTimerRef.current = null;
     };
-  }, [state, currentUser.id, cloudReady]);
+  }, [state, currentUser.id, cloudReady, pushLocalStateToCloud]);
 
-  const queueHouseholdSave = useCallback(
-    (nextHState) => {
-      if (!currentUser.householdId) return;
+  // Conflict-free granular PATCH accumulator for shared family household state
+  const queueHouseholdPatch = useCallback(
+    (patch) => {
+      if (!currentUser.householdId || !patch) return;
+      const acc = pendingHouseholdPatchRef.current;
+      Object.entries(patch).forEach(([k, v]) => {
+        if (
+          (k === 'sharedMealsByDate' || k === 'sharedDeductedSlotsByDate') &&
+          v &&
+          typeof v === 'object'
+        ) {
+          acc[k] = { ...(acc[k] || {}), ...v };
+        } else {
+          acc[k] = v;
+        }
+      });
+
+      setSyncStatus('saving');
       clearTimeout(householdSyncTimerRef.current);
-      householdSyncTimerRef.current = setTimeout(() => {
-        saveHouseholdState(nextHState).catch(() => {});
-      }, 450);
+      householdSyncTimerRef.current = setTimeout(async () => {
+        householdSyncTimerRef.current = null;
+        const payload = { ...pendingHouseholdPatchRef.current };
+        pendingHouseholdPatchRef.current = {};
+        try {
+          const res = await patchHouseholdState(payload);
+          if (res.ok && res.data?.state) {
+            setHouseholdState(res.data.state);
+            setSyncStatus('synced');
+          } else {
+            setSyncStatus('offline');
+          }
+        } catch {
+          setSyncStatus('offline');
+        }
+      }, 400);
     },
     [currentUser.householdId]
   );
 
   const mutateHouseholdState = useCallback(
-    (updater) => {
+    (updater, patchBuilder = null) => {
       setHouseholdState((prev) => {
         const base = prev || {
           pantry: {},
@@ -236,11 +361,12 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           sharedDeductedSlotsByDate: {},
         };
         const next = updater(base);
-        queueHouseholdSave(next);
+        const patch = patchBuilder ? patchBuilder(next, base) : next;
+        queueHouseholdPatch(patch);
         return next;
       });
     },
-    [queueHouseholdSave]
+    [queueHouseholdPatch]
   );
 
   // Build effective merged state so TodayTab, NutritionTab, RecipeModal & ShoppingPantryPanel
@@ -301,11 +427,9 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const t = setTimeout(() => setToast(''), 2500);
+    const t = setTimeout(() => setToast(null), toast.onUndo ? 4500 : 2500);
     return () => clearTimeout(t);
   }, [toast]);
-
-  const showToast = (msg) => setToast(msg);
 
   const handleInstallPwa = async () => {
     if (!installPrompt) return;
@@ -328,6 +452,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
 
   const phaseNum = getPhaseFromWeek(state.currentWeek);
   const currentTabLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'اليوم';
+  const pendingTodosToday = countPendingTodosForDate(state.todos);
 
   const startWorkoutFlow = (dayNum, phaseOverride = phaseNum) => {
     setTimerState((prev) => ({ ...prev, visible: false }));
@@ -342,15 +467,20 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   };
 
   const handleUpdateDayLog = (dateKey, patch) => {
-    // If user is in a shared family household and updated mealsSelected, sync it to shared family meals!
+    if (guardPreviewWrite()) return;
+    // If user is in a shared family household and updated mealsSelected, PATCH only that date!
     if (currentUser.householdId && Object.prototype.hasOwnProperty.call(patch, 'mealsSelected')) {
-      mutateHouseholdState((prev) => ({
-        ...prev,
-        sharedMealsByDate: {
-          ...(prev.sharedMealsByDate || {}),
-          [dateKey]: patch.mealsSelected || {},
-        },
-      }));
+      const mealMap = patch.mealsSelected || {};
+      mutateHouseholdState(
+        (prev) => ({
+          ...prev,
+          sharedMealsByDate: {
+            ...(prev.sharedMealsByDate || {}),
+            [dateKey]: mealMap,
+          },
+        }),
+        () => ({ sharedMealsByDate: { [dateKey]: mealMap } })
+      );
     }
 
     setState((prev) => {
@@ -370,30 +500,43 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   };
 
   const handleUpdatePantry = (nextPantry) => {
+    if (guardPreviewWrite()) return;
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => ({ ...prev, pantry: nextPantry }));
+      mutateHouseholdState(
+        (prev) => ({ ...prev, pantry: nextPantry }),
+        () => ({ pantry: nextPantry })
+      );
       return;
     }
     setState((prev) => ({ ...prev, pantry: nextPantry }));
   };
 
   const handleUpdateShoppingList = (nextShopping) => {
+    if (guardPreviewWrite()) return;
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => ({ ...prev, shoppingList: nextShopping }));
+      mutateHouseholdState(
+        (prev) => ({ ...prev, shoppingList: nextShopping }),
+        () => ({ shoppingList: nextShopping })
+      );
       return;
     }
     setState((prev) => ({ ...prev, shoppingList: nextShopping }));
   };
 
   const handleUpdateShoppingExtras = (patch) => {
+    if (guardPreviewWrite()) return;
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => ({ ...prev, ...patch }));
+      mutateHouseholdState(
+        (prev) => ({ ...prev, ...patch }),
+        () => patch
+      );
       return;
     }
     setState((prev) => ({ ...prev, ...patch }));
   };
 
   const handlePurchaseItems = (boughtMap, boughtCustomIds = []) => {
+    if (guardPreviewWrite()) return;
     const boughtCustomSet = new Set(boughtCustomIds || []);
     const applyPurchase = (curPantry, curShopping, curMeta, curCustom) => {
       const nextPantry = { ...(curPantry || {}) };
@@ -413,21 +556,29 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     };
 
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => {
-        const { nextPantry, nextShopping, nextMeta, nextCustom } = applyPurchase(
-          prev.pantry,
-          prev.shoppingList,
-          prev.shoppingMeta,
-          prev.customShopping
-        );
-        return {
-          ...prev,
-          pantry: nextPantry,
-          shoppingList: nextShopping,
-          shoppingMeta: nextMeta,
-          customShopping: nextCustom,
-        };
-      });
+      mutateHouseholdState(
+        (prev) => {
+          const { nextPantry, nextShopping, nextMeta, nextCustom } = applyPurchase(
+            prev.pantry,
+            prev.shoppingList,
+            prev.shoppingMeta,
+            prev.customShopping
+          );
+          return {
+            ...prev,
+            pantry: nextPantry,
+            shoppingList: nextShopping,
+            shoppingMeta: nextMeta,
+            customShopping: nextCustom,
+          };
+        },
+        (next) => ({
+          pantry: next.pantry,
+          shoppingList: next.shoppingList,
+          shoppingMeta: next.shoppingMeta,
+          customShopping: next.customShopping,
+        })
+      );
       return;
     }
 
@@ -449,6 +600,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   };
 
   const handleAddMissingToShopping = (missingMap) => {
+    if (guardPreviewWrite()) return;
     const applyMissing = (curShopping) => {
       const nextShopping = { ...(curShopping || {}) };
       Object.entries(missingMap || {}).forEach(([id, qty]) => {
@@ -460,10 +612,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     };
 
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => ({
-        ...prev,
-        shoppingList: applyMissing(prev.shoppingList),
-      }));
+      mutateHouseholdState(
+        (prev) => ({
+          ...prev,
+          shoppingList: applyMissing(prev.shoppingList),
+        }),
+        (next) => ({ shoppingList: next.shoppingList })
+      );
       return;
     }
 
@@ -471,14 +626,19 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   };
 
   const handleUpdateFamilySize = (nextSize) => {
+    if (guardPreviewWrite()) return;
     const cleanSize = Math.max(1, Math.min(12, Math.round(Number(nextSize) || 1)));
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => ({ ...prev, familySize: cleanSize }));
+      mutateHouseholdState(
+        (prev) => ({ ...prev, familySize: cleanSize }),
+        () => ({ familySize: cleanSize })
+      );
     }
     setState((prev) => ({ ...prev, familySize: cleanSize }));
   };
 
   const handleToggleMealDeduct = (dateKey, slotId, recipeId, servingsOverride = null) => {
+    if (guardPreviewWrite()) return;
     const currentLog = getDailyLog(effectiveState, dateKey);
     const existingDeduction = currentLog.deductedSlots?.[slotId];
 
@@ -493,17 +653,23 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
       };
 
       if (currentUser.householdId) {
-        mutateHouseholdState((prev) => {
-          const nextSharedDeducted = { ...(prev.sharedDeductedSlotsByDate || {}) };
-          const dayMap = { ...(nextSharedDeducted[dateKey] || {}) };
-          delete dayMap[slotId];
-          nextSharedDeducted[dateKey] = dayMap;
-          return {
-            ...prev,
-            pantry: refundPantry(prev.pantry),
-            sharedDeductedSlotsByDate: nextSharedDeducted,
-          };
-        });
+        mutateHouseholdState(
+          (prev) => {
+            const nextSharedDeducted = { ...(prev.sharedDeductedSlotsByDate || {}) };
+            const dayMap = { ...(nextSharedDeducted[dateKey] || {}) };
+            delete dayMap[slotId];
+            nextSharedDeducted[dateKey] = dayMap;
+            return {
+              ...prev,
+              pantry: refundPantry(prev.pantry),
+              sharedDeductedSlotsByDate: nextSharedDeducted,
+            };
+          },
+          (next) => ({
+            pantry: next.pantry,
+            sharedDeductedSlotsByDate: { [dateKey]: next.sharedDeductedSlotsByDate[dateKey] || {} },
+          })
+        );
       }
       setState((prev) => {
         const log = getDailyLog(prev, dateKey);
@@ -546,18 +712,24 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     });
 
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => {
-        const nextSharedDeducted = { ...(prev.sharedDeductedSlotsByDate || {}) };
-        nextSharedDeducted[dateKey] = {
-          ...(nextSharedDeducted[dateKey] || {}),
-          [slotId]: deductedRecord,
-        };
-        return {
-          ...prev,
-          pantry: nextPantry,
-          sharedDeductedSlotsByDate: nextSharedDeducted,
-        };
-      });
+      mutateHouseholdState(
+        (prev) => {
+          const nextSharedDeducted = { ...(prev.sharedDeductedSlotsByDate || {}) };
+          nextSharedDeducted[dateKey] = {
+            ...(nextSharedDeducted[dateKey] || {}),
+            [slotId]: deductedRecord,
+          };
+          return {
+            ...prev,
+            pantry: nextPantry,
+            sharedDeductedSlotsByDate: nextSharedDeducted,
+          };
+        },
+        (next) => ({
+          pantry: next.pantry,
+          sharedDeductedSlotsByDate: { [dateKey]: next.sharedDeductedSlotsByDate[dateKey] },
+        })
+      );
     }
     setState((prev) => {
       const log = getDailyLog(prev, dateKey);
@@ -581,6 +753,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   };
 
   const handleSaveExercise = (exerciseId, sets, phaseId) => {
+    if (guardPreviewWrite()) return;
     const todayKey = getTodayKey();
     setState((prev) => {
       const existingList = prev.exerciseHistory[exerciseId] || [];
@@ -615,9 +788,6 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     setState((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }));
   };
 
-  const isPreviewingOther =
-    currentUser?.role === 'admin' && previewPlanId && previewPlanId !== currentUser.planId;
-
   return (
     <PlanProvider planId={effectivePlanId}>
       <div className="q-app-shell">
@@ -635,6 +805,20 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
             </div>
 
             <div className="q-header-actions">
+              <span
+                className={`q-sync-pill ${syncStatus}`}
+                title={
+                  syncStatus === 'offline'
+                    ? 'محفوظ على جهازك — هيتزامن تلقائي أول ما النت يرجع'
+                    : syncStatus === 'saving'
+                    ? 'جاري الحفظ في السحابة...'
+                    : 'متزامن مع حسابك'
+                }
+              >
+                <span className="q-sync-dot" />
+                {syncStatus === 'offline' ? 'أوفلاين' : syncStatus === 'saving' ? 'حفظ...' : 'متزامن'}
+              </span>
+
               <button
                 type="button"
                 className="q-icon-btn"
@@ -661,7 +845,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           <div className="q-nav-track">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
-              const badgeCount = item.id === 'todos' ? countPendingTodosForDate(state.todos) : 0;
+              const badgeCount = item.id === 'todos' ? pendingTodosToday : 0;
               return (
                 <button
                   key={item.id}
@@ -686,8 +870,14 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           <div className="q-mob-screen-head">
             <div className="q-mob-title-wrap">
               <span className="q-mob-screen-title">{currentTabLabel}</span>
-              <span className="q-mob-week-chip num">
-                {currentUser.name} · أسبوع {state.currentWeek}
+              <span className="q-mob-week-chip num" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span>{currentUser.name} · أسبوع {state.currentWeek}</span>
+                {syncStatus !== 'synced' && (
+                  <span className={`q-sync-pill ${syncStatus}`} style={{ padding: '1px 6px' }}>
+                    <span className="q-sync-dot" />
+                    {syncStatus === 'offline' ? 'أوفلاين' : 'حفظ...'}
+                  </span>
+                )}
               </span>
             </div>
             <div className="q-header-actions">
@@ -725,7 +915,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
               style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
             >
               <span>
-                وضع معاينة المدير: <strong>{plan.shortLabel}</strong>
+                وضع معاينة فقط: <strong>{plan.shortLabel}</strong>
               </span>
               <button
                 type="button"
@@ -740,6 +930,11 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           {activeTab === 'today' && (
             <TodayTab
               state={effectiveState}
+              pendingTodosCount={pendingTodosToday}
+              onDismissOnboarding={() => {
+                if (guardPreviewWrite()) return;
+                setState((prev) => ({ ...prev, onboardingDismissed: true }));
+              }}
               onUpdateDaily={handleUpdateDaily}
               onGoToWorkoutDay={handleGoToWorkoutDay}
               onStartWorkoutFlow={startWorkoutFlow}
@@ -754,76 +949,98 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
             />
           )}
 
-          {activeTab === 'todos' && (
-            <TodosTab
-              state={state}
-              onChangeTodos={(nextTodos) =>
-                setState((prev) => ({
-                  ...prev,
-                  todos: nextTodos,
-                }))
-              }
-              onShowToast={showToast}
-            />
-          )}
+          <Suspense fallback={<TabFallback />}>
+            {activeTab === 'todos' && (
+              <TodosTab
+                state={state}
+                onChangeTodos={(nextTodos) => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({
+                    ...prev,
+                    todos: nextTodos,
+                  }));
+                }}
+                onShowToast={showToast}
+              />
+            )}
 
-          {activeTab === 'workouts' && (
-            <WorkoutsTab
-              state={effectiveState}
-              selectedDay={selectedDay}
-              onSelectDay={setSelectedDay}
-              onUpdateDaily={handleUpdateDaily}
-              onSaveExercise={handleSaveExercise}
-              onChangeWeek={(w) => setState((prev) => ({ ...prev, currentWeek: w }))}
-              onStartTimer={startTimer}
-              onStartWorkoutFlow={startWorkoutFlow}
-              onShowToast={showToast}
-            />
-          )}
+            {activeTab === 'workouts' && (
+              <WorkoutsTab
+                state={effectiveState}
+                selectedDay={selectedDay}
+                onSelectDay={setSelectedDay}
+                onUpdateDaily={handleUpdateDaily}
+                onSaveExercise={handleSaveExercise}
+                onChangeWeek={(w) => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, currentWeek: w }));
+                }}
+                onStartTimer={startTimer}
+                onStartWorkoutFlow={startWorkoutFlow}
+                onShowToast={showToast}
+              />
+            )}
 
-          {activeTab === 'nutrition' && (
-            <NutritionTab
-              state={effectiveState}
-              household={household}
-              familySize={effectiveFamilySize}
-              onChangeFamilySize={handleUpdateFamilySize}
-              sharedMealsByDate={householdState?.sharedMealsByDate || null}
-              onRefreshHousehold={() => refreshHousehold(false)}
-              onUpdateDayLog={handleUpdateDayLog}
-              onUpdatePantry={handleUpdatePantry}
-              onUpdateShoppingList={handleUpdateShoppingList}
-              onUpdateShoppingExtras={handleUpdateShoppingExtras}
-              onPurchaseItems={handlePurchaseItems}
-              onAddMissingToShopping={handleAddMissingToShopping}
-              onToggleMealDeduct={handleToggleMealDeduct}
-              onToggleRamadan={() =>
-                setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
-              }
-              onToggleBreastfeeding={() =>
-                setState((prev) => ({ ...prev, breastfeedingMode: !prev.breastfeedingMode }))
-              }
-              onShowToast={showToast}
-            />
-          )}
+            {activeTab === 'nutrition' && (
+              <NutritionTab
+                state={effectiveState}
+                household={household}
+                familySize={effectiveFamilySize}
+                onChangeFamilySize={handleUpdateFamilySize}
+                sharedMealsByDate={householdState?.sharedMealsByDate || null}
+                onRefreshHousehold={() => refreshHousehold(false)}
+                onUpdateDayLog={handleUpdateDayLog}
+                onUpdatePantry={handleUpdatePantry}
+                onUpdateShoppingList={handleUpdateShoppingList}
+                onUpdateShoppingExtras={handleUpdateShoppingExtras}
+                onPurchaseItems={handlePurchaseItems}
+                onAddMissingToShopping={handleAddMissingToShopping}
+                onToggleMealDeduct={handleToggleMealDeduct}
+                onToggleRamadan={() => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
+                }}
+                onToggleBreastfeeding={() => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, breastfeedingMode: !prev.breastfeedingMode }));
+                }}
+                onShowToast={showToast}
+              />
+            )}
 
-          {activeTab === 'progress' && (
-            <ProgressTab
-              state={effectiveState}
-              onAddBodyEntry={(entry) =>
-                setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }))
-              }
-              onDeleteBodyEntry={(id) => {
-                setState((prev) => ({
-                  ...prev,
-                  bodyEntries: prev.bodyEntries.filter((e) => e.id !== id),
-                }));
-                showToast('تم حذف القياس');
-              }}
-              onOpenSettings={() => openCoachSheet('settings')}
-              onOpenDevices={() => openCoachSheet('devices')}
-              onShowToast={showToast}
-            />
-          )}
+            {activeTab === 'progress' && (
+              <ProgressTab
+                state={effectiveState}
+                onAddBodyEntry={(entry) => {
+                  if (guardPreviewWrite()) return;
+                  setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
+                }}
+                onDeleteBodyEntry={(id) => {
+                  if (guardPreviewWrite()) return;
+                  const removed = stateRef.current.bodyEntries.find((e) => e.id === id);
+                  setState((prev) => ({
+                    ...prev,
+                    bodyEntries: prev.bodyEntries.filter((e) => e.id !== id),
+                  }));
+                  if (removed) {
+                    showToast('تم حذف القياس', () => {
+                      setState((prev) => ({
+                        ...prev,
+                        bodyEntries: prev.bodyEntries.some((e) => e.id === removed.id)
+                          ? prev.bodyEntries
+                          : [...prev.bodyEntries, removed],
+                      }));
+                    });
+                  } else {
+                    showToast('تم حذف القياس');
+                  }
+                }}
+                onOpenSettings={() => openCoachSheet('settings')}
+                onOpenDevices={() => openCoachSheet('devices')}
+                onShowToast={showToast}
+              />
+            )}
+          </Suspense>
         </main>
 
         {/* Clean 5-Tab Mobile Bottom Nav */}
@@ -831,7 +1048,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
-            const badgeCount = item.id === 'todos' ? countPendingTodosForDate(state.todos) : 0;
+            const badgeCount = item.id === 'todos' ? pendingTodosToday : 0;
             return (
               <button
                 key={item.id}
@@ -862,74 +1079,106 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           />
         )}
 
-        {/* Full-Screen Guided Session Flow Player */}
-        <GuidedSessionFlow
-          open={sessionFlow.open}
-          mode={sessionFlow.mode}
-          dayNumber={sessionFlow.dayNumber}
-          phaseId={sessionFlow.phaseId}
-          state={effectiveState}
-          onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
-          onUpdateDaily={handleUpdateDaily}
-          onSaveExercise={handleSaveExercise}
-          onSwitchToBackFlow={startBackFlow}
-          onShowToast={showToast}
-        />
+        {/* Lazy-Mounted Full-Screen Overlays & Slide-Over Sheets */}
+        <Suspense fallback={null}>
+          {sessionFlow.open && (
+            <GuidedSessionFlow
+              open={sessionFlow.open}
+              mode={sessionFlow.mode}
+              dayNumber={sessionFlow.dayNumber}
+              phaseId={sessionFlow.phaseId}
+              state={effectiveState}
+              onClose={() => setSessionFlow((prev) => ({ ...prev, open: false }))}
+              onUpdateDaily={handleUpdateDaily}
+              onSaveExercise={handleSaveExercise}
+              onSwitchToBackFlow={startBackFlow}
+              onShowToast={showToast}
+            />
+          )}
 
-        {/* 15-Second Guided Morning Check-In Flow */}
-        <MorningCheckinFlow
-          open={morningFlowOpen}
-          state={effectiveState}
-          onClose={() => setMorningFlowOpen(false)}
-          onSaveCheckin={(entry) => {
-            setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
-            handleUpdateDaily({
-              shoulderPain: entry.shoulderPain,
-              backTightness: entry.backTightness,
-            });
-          }}
-          onShowToast={showToast}
-        />
+          {morningFlowOpen && (
+            <MorningCheckinFlow
+              open={morningFlowOpen}
+              state={effectiveState}
+              onClose={() => setMorningFlowOpen(false)}
+              onSaveCheckin={(entry) => {
+                if (guardPreviewWrite()) return;
+                setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
+                handleUpdateDaily({
+                  shoulderPain: entry.shoulderPain,
+                  backTightness: entry.backTightness,
+                });
+              }}
+              onShowToast={showToast}
+            />
+          )}
 
-        {/* Global Slide-Over Sheet for Joints, Back Release, Devices, Settings & Admin Users */}
-        <CoachSheet
-          open={coachSheetOpen}
-          initialSection={coachSection}
-          state={effectiveState}
-          currentUser={currentUser}
-          previewPlanId={previewPlanId}
-          onChangePreviewPlan={setPreviewPlanId}
-          onHouseholdChanged={async () => {
-            await onRefreshUser();
-            await refreshHousehold(true);
-          }}
-          onMergeDeviceRecords={(records) => {
-            setState((prev) => mergeHealthRecordsIntoState(prev, records));
-          }}
-          onReloadCloudState={(nextRawState) => {
-            const ownPlan = getPlanById(currentUser.planId);
-            const normalized = normalizeState(nextRawState, ownPlan.USER_PROFILE);
-            skipNextCloudSave.current = true;
-            setState(normalized);
-            saveState(normalized, currentUser.id);
-          }}
-          onLogout={onLogout}
-          onClose={() => setCoachSheetOpen(false)}
-          onToggleTheme={toggleTheme}
-          onToggleRamadan={() =>
-            setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }))
-          }
-          onChangeWeek={(w) => setState((prev) => ({ ...prev, currentWeek: w }))}
-          onUpdateEquipment={(eq) => setState((prev) => ({ ...prev, equipment: eq }))}
-          onImportState={(imported) => setState(imported)}
-          onStartTimer={startTimer}
-          onStartBackFlow={startBackFlow}
-          onShowToast={showToast}
-        />
+          {coachSheetOpen && (
+            <CoachSheet
+              open={coachSheetOpen}
+              initialSection={coachSection}
+              state={effectiveState}
+              currentUser={currentUser}
+              previewPlanId={previewPlanId}
+              onChangePreviewPlan={setPreviewPlanId}
+              onHouseholdChanged={async () => {
+                await onRefreshUser();
+                await refreshHousehold(true);
+              }}
+              onMergeDeviceRecords={(records) => {
+                if (guardPreviewWrite()) return;
+                setState((prev) => mergeHealthRecordsIntoState(prev, records));
+              }}
+              onReloadCloudState={(nextRawState) => {
+                const ownPlan = getPlanById(currentUser.planId);
+                const normalized = normalizeState(nextRawState, ownPlan.USER_PROFILE);
+                skipNextCloudSave.current = true;
+                setState(normalized);
+                saveState(normalized, currentUser.id);
+              }}
+              onLogout={onLogout}
+              onClose={() => setCoachSheetOpen(false)}
+              onToggleTheme={toggleTheme}
+              onToggleRamadan={() => {
+                if (guardPreviewWrite()) return;
+                setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
+              }}
+              onChangeWeek={(w) => {
+                if (guardPreviewWrite()) return;
+                setState((prev) => ({ ...prev, currentWeek: w }));
+              }}
+              onUpdateEquipment={(eq) => {
+                if (guardPreviewWrite()) return;
+                setState((prev) => ({ ...prev, equipment: eq }));
+              }}
+              onImportState={(imported) => {
+                if (guardPreviewWrite()) return;
+                setState(imported);
+              }}
+              onStartTimer={startTimer}
+              onStartBackFlow={startBackFlow}
+              onShowToast={showToast}
+            />
+          )}
+        </Suspense>
 
         {toast && (
           <div className="q-toast" role="status" aria-live="polite">
-            {toast}
+            <span>{toast.msg}</span>
+            {toast.onUndo && (
+              <button
+                type="button"
+                className="q-toast-undo"
+                onClick={() => {
+                  const fn = toast.onUndo;
+                  setToast(null);
+                  fn();
+                  showToast('تم التراجع ✓');
+                }}
+              >
+                تراجع
+              </button>
+            )}
           </div>
         )}
       </div>

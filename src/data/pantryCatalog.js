@@ -669,16 +669,20 @@ export function scaleArabicAmountText(amountText, multiplier = 1) {
   };
 
   let replaced = false;
-  const out = str.replace(/(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?/g, (match, a, b) => {
-    // Don't scale percentage markers like "10%" or temperatures like "190°"
-    replaced = true;
-    const na = parseFloat(a);
-    if (b !== undefined) {
-      const nb = parseFloat(b);
-      return `${formatScaledNum(na)}–${formatScaledNum(nb)}`;
+  const out = str.replace(
+    /(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?(\s*[%٪°])?/g,
+    (match, a, b, suffix) => {
+      // Never scale percentages (e.g. "10% دهن") or oven temperatures (e.g. "190°")
+      if (suffix) return match;
+      replaced = true;
+      const na = parseFloat(a);
+      if (b !== undefined) {
+        const nb = parseFloat(b);
+        return `${formatScaledNum(na)}–${formatScaledNum(nb)}`;
+      }
+      return formatScaledNum(na);
     }
-    return formatScaledNum(na);
-  });
+  );
 
   if (!replaced) {
     return `${amountText} (×${formatQty(multiplier)})`;

@@ -269,8 +269,23 @@ export default function RecipeModal({
                       المطلوب للطبخ: <strong style={{ color: 'var(--ink)' }}>{formatQty(r.qty)} {r.unit}</strong>
                     </div>
                     {r.breakdown && r.breakdown.length > 1 && (
-                      <div className="q-quiet num" style={{ fontSize: '0.7rem', marginTop: 1 }}>
-                        ({r.breakdown.map((b) => `${b.name}: ${formatQty(b.qty)}`).join(' + ')})
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                        {r.breakdown.map((b, bIdx) => (
+                          <span
+                            key={bIdx}
+                            className="num"
+                            style={{
+                              fontSize: '0.68rem',
+                              padding: '1px 7px',
+                              borderRadius: 999,
+                              background: 'var(--subtle)',
+                              color: 'var(--quiet)',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {b.name}: {formatQty(b.qty)}
+                          </span>
+                        ))}
                       </div>
                     )}
                   </div>

@@ -167,6 +167,36 @@ export default function GuidedSessionFlow({
     return () => clearInterval(clockRef.current);
   }, [open, stage]);
 
+  // Keep phone screen awake during active workout / back release flow (Wake Lock API)
+  useEffect(() => {
+    if (!open || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return undefined;
+    let sentinel = null;
+    let active = true;
+
+    const acquireWakeLock = async () => {
+      try {
+        if (!active || document.visibilityState !== 'visible') return;
+        sentinel = await navigator.wakeLock.request('screen');
+      } catch {
+        // Silently ignore on unsupported browsers / low-battery mode
+      }
+    };
+
+    acquireWakeLock();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') acquireWakeLock();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVis);
+      if (sentinel) {
+        sentinel.release().catch(() => {});
+      }
+    };
+  }, [open]);
+
   // Countdown ticker
   useEffect(() => {
     if (!timerRunning) return undefined;

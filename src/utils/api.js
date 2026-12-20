@@ -68,6 +68,13 @@ export function saveHouseholdState(state) {
   });
 }
 
+export function patchHouseholdState(patch) {
+  return requestJson('/api/household/state', {
+    method: 'PATCH',
+    body: JSON.stringify({ patch }),
+  });
+}
+
 // Admin User & Family Management APIs
 export function adminListUsers() {
   return requestJson('/api/admin/users', { method: 'GET' });

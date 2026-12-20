@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bluetooth, Plus, Trash2, X } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
 import {
@@ -127,6 +127,56 @@ export default function ProgressTab({
   const [backTightness, setBackTightness] = useState('3');
   const [energy, setEnergy] = useState('4');
   const [notes, setNotes] = useState('');
+
+  const [twoWeekLoss, setTwoWeekLoss] = useState(() =>
+    weightStats.deltaFromStart < 0 ? Math.abs(weightStats.deltaFromStart).toFixed(1) : '1.0'
+  );
+  const [waistChanged, setWaistChanged] = useState('yes');
+
+  useEffect(() => {
+    if (modalOpen) {
+      setDate(getTodayKey());
+      setWeightKg(String(weightStats.current));
+    }
+  }, [modalOpen, weightStats.current]);
+
+  const targetCalories =
+    USER_PROFILE.dailyCalories +
+    (USER_PROFILE.supportsBreastfeedingMode && state.breastfeedingMode
+      ? USER_PROFILE.breastfeedingExtraKcal || 350
+      : 0);
+
+  const getCalorieAdvice = () => {
+    const weeklyRate = (Number(twoWeekLoss) || 0) / 2;
+    if (weeklyRate >= 0.35 && weeklyRate <= 0.9) {
+      return {
+        pill: 'q-pill-emerald',
+        title: `معدل مثالي — الاستمرار على ${targetCalories} سعر`,
+        body: `معدلك ${weeklyRate.toFixed(2)} كجم أسبوعياً، بيحرق دهون بأمان ويحافظ على العضلات والطاقة.`,
+      };
+    }
+    if (weeklyRate < 0.35 && waistChanged === 'yes') {
+      return {
+        pill: 'q-pill-emerald',
+        title: 'شد وتشكيل جسم ممتاز (حرق دهون + شد)',
+        body: `طالما الوسط بيقل، الاستمرار على ${targetCalories} سعر أسبوعين كمان بدون تغيير.`,
+      };
+    }
+    if (weeklyRate < 0.35 && waistChanged === 'no') {
+      return {
+        pill: 'q-pill-amber',
+        title: 'تقليل ١٠٠–١٥٠ سعر أو زيادة ١,٥٠٠ خطوة',
+        body: 'لو فات ٣ أسابيع بدون تغيير وزن ولا وسط، تقليل ٣ معالق أرز أو نص رغيف مع الحفاظ على البروتين.',
+      };
+    }
+    return {
+      pill: 'q-pill-amber',
+      title: 'النزول سريع شوية — زيادة ١٥٠ سعر',
+      body: 'تزويد حصة نشويات نظيفة وبروتين عشان الطاقة والعضلات والتعافي يفضلوا بأعلى كفاءة.',
+    };
+  };
+
+  const calorieAdvice = getCalorieAdvice();
 
   const benchmarks = WORKOUT_DAYS.flatMap((d) => d.exercises).filter((e) => e.benchmark);
 
@@ -285,6 +335,47 @@ export default function ProgressTab({
               })}
             </div>
           </section>
+
+          <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <h2 className="q-section-title">حاسبة تعديل السعرات</h2>
+              <p className="q-quiet">كل أسبوعين راجع نزول وزنك والوسط عشان تعرف تكمل ولا تعدّل السعرات.</p>
+            </div>
+            <div className="q-grid-2">
+              <div>
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
+                  نزلت كام كيلو آخر أسبوعين؟
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="q-input"
+                  value={twoWeekLoss}
+                  onChange={(e) => setTwoWeekLoss(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
+                  مقاس وسطك قلّ أو الهدوم وسعت؟
+                </label>
+                <select
+                  className="q-input"
+                  value={waistChanged}
+                  onChange={(e) => setWaistChanged(e.target.value)}
+                >
+                  <option value="yes">أيوه، في فرق</option>
+                  <option value="no">لأ، ثابت تماماً</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="q-guide-box">
+              <span className={`q-pill ${calorieAdvice.pill}`} style={{ alignSelf: 'flex-start' }}>
+                {calorieAdvice.title}
+              </span>
+              <p style={{ margin: 0, fontSize: '0.86rem' }}>{calorieAdvice.body}</p>
+            </div>
+          </section>
         </div>
       )}
 
@@ -305,7 +396,7 @@ export default function ProgressTab({
                   <th>التاريخ</th>
                   <th>الوزن</th>
                   <th>الوسط</th>
-                  <th>كتف / ضهر</th>
+                  <th>{USER_PROFILE.planId === 'doha_postpartum' ? 'جرح / ضهر' : 'كتف / ضهر'}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -398,11 +489,11 @@ export default function ProgressTab({
 
             <div className="q-grid-3">
               <div>
-                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الكتف (٠–١٠)</label>
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>{USER_PROFILE.joint1Label} (٠–١٠)</label>
                 <input type="number" min="0" max="10" className="q-input" value={shoulderPain} onChange={(e) => setShoulderPain(e.target.value)} />
               </div>
               <div>
-                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الضهر (٠–١٠)</label>
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>{USER_PROFILE.joint2Label} (٠–١٠)</label>
                 <input type="number" min="0" max="10" className="q-input" value={backTightness} onChange={(e) => setBackTightness(e.target.value)} />
               </div>
               <div>

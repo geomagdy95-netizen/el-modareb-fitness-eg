@@ -175,6 +175,14 @@ async function ensureSchema(env) {
         created_at TEXT NOT NULL
       )`
     ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS login_attempts (
+        email_key TEXT PRIMARY KEY,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        locked_until INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )`
+    ),
   ]);
 
   // Safe migration for pre-existing users tables without household_id
@@ -359,7 +367,7 @@ async function handleApi(request, env) {
     );
   }
 
-  // 3. POST /api/auth/login
+  // 3. POST /api/auth/login (with brute-force rate limiting: 8 failed tries -> 10 min lock)
   if (path === '/api/auth/login' && method === 'POST') {
     const body = await readJsonBody(request);
     const email = String(body?.email || '').trim().toLowerCase();
@@ -369,6 +377,21 @@ async function handleApi(request, env) {
       return json({ error: 'اكتب الإيميل وكلمة السر.' }, 400);
     }
 
+    const nowSec = Math.floor(Date.now() / 1000);
+    const attemptRow = await env.DB.prepare(
+      'SELECT attempts, locked_until FROM login_attempts WHERE email_key = ?'
+    )
+      .bind(email)
+      .first();
+
+    if (attemptRow && Number(attemptRow.locked_until || 0) > nowSec) {
+      const minsLeft = Math.max(1, Math.ceil((Number(attemptRow.locked_until) - nowSec) / 60));
+      return json(
+        { error: `محاولات دخول فاشلة كتير — استنى ${minsLeft} دقيقة وجرب تاني.` },
+        429
+      );
+    }
+
     const row = await env.DB.prepare(
       'SELECT id, email, name, role, plan_id, household_id, password_hash FROM users WHERE email = ?'
     )
@@ -376,8 +399,23 @@ async function handleApi(request, env) {
       .first();
 
     if (!row || !(await verifyPassword(password, row.password_hash))) {
+      const nextAttempts = (Number(attemptRow?.attempts) || 0) + 1;
+      const lockedUntil = nextAttempts >= 8 ? nowSec + 10 * 60 : 0;
+      await env.DB.prepare(
+        `INSERT INTO login_attempts (email_key, attempts, locked_until, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(email_key) DO UPDATE SET
+           attempts = excluded.attempts,
+           locked_until = excluded.locked_until,
+           updated_at = excluded.updated_at`
+      )
+        .bind(email, lockedUntil ? 0 : nextAttempts, lockedUntil, new Date().toISOString())
+        .run();
       return json({ error: 'الإيميل أو كلمة السر غير صحيحة.' }, 401);
     }
+
+    // Clear failed attempts on successful login
+    await env.DB.prepare('DELETE FROM login_attempts WHERE email_key = ?').bind(email).run();
 
     const setCookie = await createSessionForUser(row.id, env, isHttps);
     const household = await getHouseholdSummary(row.household_id, env);
@@ -467,19 +505,30 @@ async function handleApi(request, env) {
       return null;
     };
 
+    const formatCairoDate = (dateObj) => {
+      try {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Africa/Cairo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(dateObj);
+      } catch {
+        return new Date(dateObj.getTime() + 2 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      }
+    };
+
     const toDateKey = (val) => {
       if (typeof val === 'string') {
         const m = val.trim().match(/^(\d{4}-\d{2}-\d{2})/);
         if (m) return m[1];
         const parsed = new Date(val);
         if (!Number.isNaN(parsed.getTime())) {
-          const shifted = new Date(parsed.getTime() + 2 * 60 * 60 * 1000);
-          return shifted.toISOString().slice(0, 10);
+          return formatCairoDate(parsed);
         }
       }
-      // Default to Egypt local date (UTC+2)
-      const nowCairo = new Date(Date.now() + 2 * 60 * 60 * 1000);
-      return nowCairo.toISOString().slice(0, 10);
+      // DST-aware Egypt local date (Africa/Cairo: UTC+2 winter / UTC+3 summer)
+      return formatCairoDate(new Date());
     };
 
     const row = await env.DB.prepare(
@@ -833,6 +882,80 @@ async function handleApi(request, env) {
       .run();
 
     return json({ ok: true, updatedAt: now });
+  }
+
+  // 8b. PATCH /api/household/state — Conflict-free granular section merge for concurrent family edits
+  if (path === '/api/household/state' && method === 'PATCH') {
+    if (!user.householdId) {
+      return json({ error: 'حسابك مش مربوط بعائلة حالياً.' }, 400);
+    }
+    const body = await readJsonBody(request);
+    const patch = body?.patch;
+    if (!patch || typeof patch !== 'object') {
+      return json({ error: 'بيانات التحديث الجزئي غير صالحة.' }, 400);
+    }
+
+    const row = await env.DB.prepare(
+      'SELECT state_json FROM household_states WHERE household_id = ?'
+    )
+      .bind(user.householdId)
+      .first();
+
+    let current = {
+      pantry: {},
+      shoppingList: {},
+      customShopping: [],
+      shoppingMeta: {},
+      familySize: null,
+      sharedMealsByDate: {},
+      sharedDeductedSlotsByDate: {},
+    };
+    if (row?.state_json) {
+      try {
+        const raw = JSON.parse(row.state_json);
+        current = { ...current, ...(raw && typeof raw === 'object' ? raw : {}) };
+      } catch {
+        // fallback empty
+      }
+    }
+
+    if (patch.pantry && typeof patch.pantry === 'object') current.pantry = patch.pantry;
+    if (patch.shoppingList && typeof patch.shoppingList === 'object') current.shoppingList = patch.shoppingList;
+    if (Array.isArray(patch.customShopping)) current.customShopping = patch.customShopping;
+    if (patch.shoppingMeta && typeof patch.shoppingMeta === 'object') current.shoppingMeta = patch.shoppingMeta;
+    if (patch.familySize !== undefined) {
+      current.familySize =
+        patch.familySize && Number(patch.familySize) >= 1
+          ? Math.min(12, Math.round(Number(patch.familySize)))
+          : null;
+    }
+    if (patch.sharedMealsByDate && typeof patch.sharedMealsByDate === 'object') {
+      current.sharedMealsByDate = {
+        ...(current.sharedMealsByDate || {}),
+        ...patch.sharedMealsByDate,
+      };
+    }
+    if (patch.sharedDeductedSlotsByDate && typeof patch.sharedDeductedSlotsByDate === 'object') {
+      current.sharedDeductedSlotsByDate = {
+        ...(current.sharedDeductedSlotsByDate || {}),
+        ...patch.sharedDeductedSlotsByDate,
+      };
+    }
+
+    const serialized = JSON.stringify(current);
+    if (serialized.length > 512000) {
+      return json({ error: 'حجم بيانات العيلة أكبر من الحد المسموح.' }, 413);
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO household_states (household_id, state_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(household_id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+    )
+      .bind(user.householdId, serialized, now)
+      .run();
+
+    return json({ ok: true, state: current, updatedAt: now });
   }
 
   // --- Admin-only Invite & Household Family Management ---

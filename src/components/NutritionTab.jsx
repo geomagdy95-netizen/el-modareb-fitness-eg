@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Heart,
   Home,
@@ -95,15 +97,14 @@ export default function NutritionTab({
   const weekDays = useMemo(() => buildWeekStrip(), []);
   const weekDateKeys = useMemo(() => weekDays.map((d) => d.key), [weekDays]);
   const [selectedDateKey, setSelectedDateKey] = useState(() => getTodayKey());
-  const [subTab, setSubTab] = useState('planner'); // 'planner' | 'library' | 'shopping' | 'more'
+  const [subTab, setSubTab] = useState('planner'); // 'planner' | 'library' | 'shopping'
   const [expandedSlotId, setExpandedSlotId] = useState(null);
   const [libraryFilter, setLibraryFilter] = useState('all');
   const [activeRecipe, setActiveRecipe] = useState(null);
   const [activeRecipeSlotId, setActiveRecipeSlotId] = useState(null);
   const [suggestSeed, setSuggestSeed] = useState(0);
-
-  const [twoWeekLoss, setTwoWeekLoss] = useState('1.0');
-  const [waistChanged, setWaistChanged] = useState('yes');
+  const [showQuickFoods, setShowQuickFoods] = useState(false);
+  const [showKitchenSwaps, setShowKitchenSwaps] = useState(false);
 
   const selectedDayMeta = weekDays.find((d) => d.key === selectedDateKey) || weekDays[1];
   const dayLog = getDailyLog(state, selectedDateKey);
@@ -183,38 +184,6 @@ export default function NutritionTab({
     const match = slotsMeta.find((s) => (recipe.ramadanSlots || []).includes(s.filterRamadan));
     return match ? match.slotId : slotsMeta[0].slotId;
   };
-
-  const getCalorieAdvice = () => {
-    const weeklyRate = (Number(twoWeekLoss) || 0) / 2;
-    if (weeklyRate >= 0.35 && weeklyRate <= 0.9) {
-      return {
-        pill: 'q-pill-emerald',
-        title: `معدل مثالي — الاستمرار على ${targetCalories} سعر`,
-        body: `معدلك ${weeklyRate.toFixed(2)} كجم أسبوعياً، بيحرق دهون بأمان ويحافظ على العضلات والطاقة.`,
-      };
-    }
-    if (weeklyRate < 0.35 && waistChanged === 'yes') {
-      return {
-        pill: 'q-pill-emerald',
-        title: 'شد وتشكيل جسم ممتاز (حرق دهون + شد)',
-        body: `طالما الوسط بيقل، الاستمرار على ${targetCalories} سعر أسبوعين كمان بدون تغيير.`,
-      };
-    }
-    if (weeklyRate < 0.35 && waistChanged === 'no') {
-      return {
-        pill: 'q-pill-amber',
-        title: 'تقليل ١٠٠–١٥٠ سعر أو زيادة ١,٥٠٠ خطوة',
-        body: 'لو فات ٣ أسابيع بدون تغيير وزن ولا وسط، تقليل ٣ معالق أرز أو نص رغيف مع الحفاظ على البروتين.',
-      };
-    }
-    return {
-      pill: 'q-pill-amber',
-      title: 'النزول سريع شوية — زيادة ١٥٠ سعر',
-      body: 'تزويد حصة نشويات نظيفة وبروتين عشان الطاقة والعضلات والتعافي يفضلوا بأعلى كفاءة.',
-    };
-  };
-
-  const advice = getCalorieAdvice();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -455,8 +424,25 @@ export default function NutritionTab({
         </div>
 
         {USER_PROFILE.supportsBreastfeedingMode && state.breastfeedingMode && (
-          <div className="q-note-line">
-            <strong>وضع الرضاعة الطبيعية مفعّل:</strong> +{USER_PROFILE.breastfeedingExtraKcal} سعر لدعم إدرار الحليب والطاقة بدون حرمان (الهدف {targetCalories} سعر و٣–٣.٢ لتر مية).
+          <div className="q-note-line" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span>
+              <strong>وضع الرضاعة الطبيعية مفعّل:</strong> +{USER_PROFILE.breastfeedingExtraKcal} سعر لدعم إدرار الحليب والطاقة بدون حرمان (الهدف {targetCalories} سعر و٣–٣.٢ لتر مية).
+            </span>
+            <button
+              type="button"
+              className="q-btn q-btn-subtle q-btn-sm"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() =>
+                addQuickFood({
+                  id: 'bf_energy_snack',
+                  name: 'سناك رضاعة (٣ بلحات + كوب لبن + شوفان)',
+                  kcal: 335,
+                  protein: 14,
+                })
+              }
+            >
+              <Plus size={13} color="var(--emerald)" /> أضف سناك طاقة للرضاعة (+٣٣٥ سعر)
+            </button>
           </div>
         )}
 
@@ -467,8 +453,8 @@ export default function NutritionTab({
         )}
       </section>
 
-      {/* Clean Single-Line 4-Segment Sub-Navigation */}
-      <div className="q-segmented q-segmented-compact">
+      {/* Clean Spacious 3-Segment Sub-Navigation */}
+      <div className="q-segmented">
         <button
           type="button"
           className={`q-seg-btn ${subTab === 'planner' ? 'active' : ''}`}
@@ -481,7 +467,7 @@ export default function NutritionTab({
           className={`q-seg-btn ${subTab === 'library' ? 'active' : ''}`}
           onClick={() => setSubTab('library')}
         >
-          الوصفات
+          الوصفات ({EGYPTIAN_RECIPES.length})
         </button>
         <button
           type="button"
@@ -489,13 +475,6 @@ export default function NutritionTab({
           onClick={() => setSubTab('shopping')}
         >
           المشتريات{shoppingCount > 0 ? ` (${shoppingCount})` : ''}
-        </button>
-        <button
-          type="button"
-          className={`q-seg-btn ${subTab === 'more' ? 'active' : ''}`}
-          onClick={() => setSubTab('more')}
-        >
-          إضافات
         </button>
       </div>
 
@@ -745,6 +724,81 @@ export default function NutritionTab({
               </section>
             );
           })}
+
+          {/* Collapsible Quick Egyptian Foods Extras right inside Today's Planner */}
+          <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <button
+              type="button"
+              className="q-section-head"
+              style={{ marginBottom: 0, width: '100%', textAlign: 'right' }}
+              onClick={() => setShowQuickFoods((v) => !v)}
+            >
+              <div>
+                <h2 className="q-section-title">
+                  إضافات سريعة ليوم {selectedDayMeta.shortLabel}
+                  {quickFoods.length > 0 ? ` (${quickFoods.reduce((s, f) => s + f.count, 0)})` : ''}
+                </h2>
+                <span className="q-quiet">أضف أي سناك أو صنف جانبي لحساب اليوم بضغطة</span>
+              </div>
+              {showQuickFoods || quickFoods.length > 0 ? (
+                <ChevronUp size={17} color="var(--muted)" />
+              ) : (
+                <ChevronDown size={17} color="var(--muted)" />
+              )}
+            </button>
+
+            {(showQuickFoods || quickFoods.length > 0) && (
+              <>
+                <div className="q-food-grid">
+                  {QUICK_EGYPTIAN_FOODS.map((food) => (
+                    <button
+                      key={food.id}
+                      type="button"
+                      className="q-food-btn"
+                      onClick={() => addQuickFood(food)}
+                    >
+                      <span style={{ fontWeight: 700, fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <Plus size={13} color="var(--emerald)" /> {food.name}
+                      </span>
+                      <span className="q-quiet num">
+                        {food.protein} جم بروتين · {food.kcal} سعر
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {quickFoods.length > 0 && (
+                  <div style={{ paddingTop: 4 }}>
+                    <div className="q-quiet" style={{ marginBottom: 6, fontWeight: 600 }}>
+                      المضاف ليوم {selectedDayMeta.shortLabel}:
+                    </div>
+                    <div className="q-list">
+                      {quickFoods.map((item) => (
+                        <div key={item.id} className="q-list-row">
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>
+                              {item.name} <span className="q-quiet">×{item.count}</span>
+                            </div>
+                            <div className="q-quiet num">
+                              {item.protein * item.count} جم بروتين · {item.kcal * item.count} سعر
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="q-btn q-btn-ghost q-btn-sm"
+                            style={{ color: 'var(--red)' }}
+                            onClick={() => removeQuickFood(item.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
         </div>
       )}
 
@@ -850,6 +904,41 @@ export default function NutritionTab({
               );
             })}
           </div>
+
+          {/* Collapsible Smart Egyptian Kitchen Swaps inside Recipe Library */}
+          <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button
+              type="button"
+              className="q-section-head"
+              style={{ marginBottom: 0, width: '100%', textAlign: 'right' }}
+              onClick={() => setShowKitchenSwaps((v) => !v)}
+            >
+              <div>
+                <h2 className="q-section-title">تبديلات ذكية في أكل البيت</h2>
+                <span className="q-quiet">بدائل مصرية توفرلك مئات السعرات بدون حرمان</span>
+              </div>
+              {showKitchenSwaps ? (
+                <ChevronUp size={17} color="var(--muted)" />
+              ) : (
+                <ChevronDown size={17} color="var(--muted)" />
+              )}
+            </button>
+            {showKitchenSwaps && (
+              <div className="q-list">
+                {KITCHEN_SWAPS.map((s, idx) => (
+                  <div key={idx} className="q-list-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                      بدلاً من: {s.insteadOf}
+                    </div>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--emerald)' }}>
+                      اختار: {s.choose}
+                    </div>
+                    <div className="q-quiet">{s.saving}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
 
@@ -868,126 +957,6 @@ export default function NutritionTab({
           onPurchaseItems={onPurchaseItems}
           onShowToast={onShowToast}
         />
-      )}
-
-      {/* === TAB 4: QUICK EXTRAS + KITCHEN SWAPS + CALORIE CALCULATOR === */}
-      {subTab === 'more' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <h2 className="q-section-title">إضافات سريعة ليوم {selectedDayMeta.shortLabel}</h2>
-              <p className="q-quiet">ضغطة واحدة تضيف أي صنف إضافي لحساب اليوم.</p>
-            </div>
-
-            <div className="q-food-grid">
-              {QUICK_EGYPTIAN_FOODS.map((food) => (
-                <button
-                  key={food.id}
-                  type="button"
-                  className="q-food-btn"
-                  onClick={() => addQuickFood(food)}
-                >
-                  <span style={{ fontWeight: 700, fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <Plus size={13} color="var(--emerald)" /> {food.name}
-                  </span>
-                  <span className="q-quiet num">
-                    {food.protein} جم بروتين · {food.kcal} سعر
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {quickFoods.length > 0 && (
-              <div style={{ paddingTop: 6 }}>
-                <div className="q-quiet" style={{ marginBottom: 6, fontWeight: 600 }}>
-                  المضاف ليوم {selectedDayMeta.shortLabel}:
-                </div>
-                <div className="q-list">
-                  {quickFoods.map((item) => (
-                    <div key={item.id} className="q-list-row">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>
-                          {item.name} <span className="q-quiet">×{item.count}</span>
-                        </div>
-                        <div className="q-quiet num">
-                          {item.protein * item.count} جم بروتين · {item.kcal * item.count} سعر
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="q-btn q-btn-ghost q-btn-sm"
-                        style={{ color: 'var(--red)' }}
-                        onClick={() => removeQuickFood(item.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-
-          <section className="q-card">
-            <h2 className="q-section-title" style={{ marginBottom: 10 }}>
-              تبديلات ذكية في أكل البيت
-            </h2>
-            <div className="q-list">
-              {KITCHEN_SWAPS.map((s, idx) => (
-                <div key={idx} className="q-list-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-                    بدلاً من: {s.insteadOf}
-                  </div>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--emerald)' }}>
-                    اختار: {s.choose}
-                  </div>
-                  <div className="q-quiet">{s.saving}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <h2 className="q-section-title">حاسبة تعديل السعرات</h2>
-              <p className="q-quiet">كل أسبوعين شوف التغيير وقرّر تكمل ولا تعدّل.</p>
-            </div>
-            <div className="q-grid-2">
-              <div>
-                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
-                  نزلت كام كيلو آخر أسبوعين؟
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  className="q-input"
-                  value={twoWeekLoss}
-                  onChange={(e) => setTwoWeekLoss(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
-                  مقاس وسطك قلّ أو الهدوم وسعت؟
-                </label>
-                <select
-                  className="q-input"
-                  value={waistChanged}
-                  onChange={(e) => setWaistChanged(e.target.value)}
-                >
-                  <option value="yes">أيوه، في فرق</option>
-                  <option value="no">لأ، ثابت تماماً</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="q-guide-box">
-              <span className={`q-pill ${advice.pill}`} style={{ alignSelf: 'flex-start' }}>
-                {advice.title}
-              </span>
-              <p style={{ margin: 0, fontSize: '0.86rem' }}>{advice.body}</p>
-            </div>
-          </section>
-        </div>
       )}
 
       {/* Full Visual Recipe Modal (Prep Photos + Final Dish + Live Family-Scaled Stock & Ingredients) */}
