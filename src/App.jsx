@@ -28,6 +28,7 @@ import {
 } from './utils/api';
 import { getPlanById, PlanProvider } from './data/plansRegistry';
 import { getRecipeStockUsage } from './data/pantryCatalog';
+import { mergeHealthRecordsIntoState } from './utils/deviceSync';
 import AuthGate from './components/AuthGate';
 import TodayTab from './components/TodayTab';
 import TodosTab, { countPendingTodosForDate } from './components/TodosTab';
@@ -135,6 +136,26 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     };
   }, [currentUser.id, currentUser.planId]);
 
+  // Pull fresh watch/scale webhook data automatically when returning to the app
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || syncTimerRef.current) return;
+      const ownPlan = getPlanById(currentUser.planId);
+      fetchCloudState()
+        .then((res) => {
+          if (res.ok && res.data?.state && !syncTimerRef.current) {
+            const normalized = normalizeState(res.data.state, ownPlan.USER_PROFILE);
+            skipNextCloudSave.current = true;
+            setState(normalized);
+            saveState(normalized, currentUser.id);
+          }
+        })
+        .catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [currentUser.id, currentUser.planId]);
+
   // Fetch Shared Family Household state from Cloudflare D1
   const refreshHousehold = useCallback(
     async (silent = true) => {
@@ -182,9 +203,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     }
     clearTimeout(syncTimerRef.current);
     syncTimerRef.current = setTimeout(() => {
+      syncTimerRef.current = null;
       saveCloudState(state).catch(() => {});
     }, 1000);
-    return () => clearTimeout(syncTimerRef.current);
+    return () => {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    };
   }, [state, currentUser.id, cloudReady]);
 
   const queueHouseholdSave = useCallback(
@@ -611,6 +636,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
               onStartWorkoutFlow={startWorkoutFlow}
               onStartBackFlow={startBackFlow}
               onStartMorningCheckin={() => setMorningFlowOpen(true)}
+              onOpenDevices={() => openCoachSheet('devices')}
               onNavigate={(tab) => {
                 setActiveTab(tab);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -682,6 +708,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                 showToast('تم حذف القياس');
               }}
               onOpenSettings={() => openCoachSheet('settings')}
+              onOpenDevices={() => openCoachSheet('devices')}
               onShowToast={showToast}
             />
           )}
@@ -752,7 +779,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           onShowToast={showToast}
         />
 
-        {/* Global Slide-Over Sheet for Joints, Back Release, Pain Scale, Settings & Admin Users */}
+        {/* Global Slide-Over Sheet for Joints, Back Release, Devices, Settings & Admin Users */}
         <CoachSheet
           open={coachSheetOpen}
           initialSection={coachSection}
@@ -763,6 +790,16 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           onHouseholdChanged={async () => {
             await onRefreshUser();
             await refreshHousehold(true);
+          }}
+          onMergeDeviceRecords={(records) => {
+            setState((prev) => mergeHealthRecordsIntoState(prev, records));
+          }}
+          onReloadCloudState={(nextRawState) => {
+            const ownPlan = getPlanById(currentUser.planId);
+            const normalized = normalizeState(nextRawState, ownPlan.USER_PROFILE);
+            skipNextCloudSave.current = true;
+            setState(normalized);
+            saveState(normalized, currentUser.id);
           }}
           onLogout={onLogout}
           onClose={() => setCoachSheetOpen(false)}

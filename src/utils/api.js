@@ -109,3 +109,26 @@ export function adminDeleteHousehold(id) {
     method: 'DELETE',
   });
 }
+
+// Watch & Smart Scale Device Sync APIs
+export function fetchDeviceTokenStatus() {
+  return requestJson('/api/devices/token', { method: 'GET' });
+}
+
+export function generateDeviceToken() {
+  return requestJson('/api/devices/token', { method: 'POST' });
+}
+
+export function revokeDeviceToken() {
+  return requestJson('/api/devices/token', { method: 'DELETE' });
+}
+
+export function pushHealthSync(payload, token = null) {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return requestJson('/api/sync/health', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+

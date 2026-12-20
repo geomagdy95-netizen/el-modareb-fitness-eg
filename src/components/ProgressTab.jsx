@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Bluetooth, Plus, Trash2, X } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
 import {
   getExerciseLastSession,
@@ -110,6 +110,7 @@ export default function ProgressTab({
   onAddBodyEntry,
   onDeleteBodyEntry,
   onOpenSettings,
+  onOpenDevices,
   onShowToast,
 }) {
   const { MILESTONES, USER_PROFILE, WORKOUT_DAYS } = usePlan();
@@ -119,6 +120,8 @@ export default function ProgressTab({
 
   const [date, setDate] = useState(getTodayKey());
   const [weightKg, setWeightKg] = useState(String(weightStats.current));
+  const [bodyFatPct, setBodyFatPct] = useState('');
+  const [muscleMassKg, setMuscleMassKg] = useState('');
   const [waistCm, setWaistCm] = useState('');
   const [shoulderPain, setShoulderPain] = useState('2');
   const [backTightness, setBackTightness] = useState('3');
@@ -127,17 +130,21 @@ export default function ProgressTab({
 
   const benchmarks = WORKOUT_DAYS.flatMap((d) => d.exercises).filter((e) => e.benchmark);
 
-  const latestWaist = (() => {
-    const withWaist = [...state.bodyEntries]
-      .filter((e) => e.waistCm)
+  const getLatestField = (field) => {
+    const valid = [...state.bodyEntries]
+      .filter((e) => e[field] !== null && e[field] !== undefined && e[field] !== '')
       .sort((a, b) => a.date.localeCompare(b.date));
-    return withWaist.length > 0 ? `${withWaist[withWaist.length - 1].waistCm} سم` : '—';
-  })();
+    return valid.length > 0 ? valid[valid.length - 1][field] : null;
+  };
+
+  const latestWaistVal = getLatestField('waistCm');
+  const latestFatVal = getLatestField('bodyFatPct');
+  const latestMuscleVal = getLatestField('muscleMassKg');
 
   const handleSubmit = (ev) => {
     ev.preventDefault();
     const w = parseFloat(weightKg);
-    if (Number.isNaN(w) || w < 40 || w > 250) {
+    if (Number.isNaN(w) || w < 35 || w > 250) {
       onShowToast('اكتب وزن صحيح بالكيلو');
       return;
     }
@@ -145,12 +152,16 @@ export default function ProgressTab({
       id: `entry-${Date.now()}`,
       date,
       weightKg: Number(w.toFixed(1)),
+      bodyFatPct: bodyFatPct ? Number(parseFloat(bodyFatPct).toFixed(1)) : null,
+      muscleMassKg: muscleMassKg ? Number(parseFloat(muscleMassKg).toFixed(1)) : null,
       waistCm: waistCm ? Number(parseFloat(waistCm).toFixed(1)) : null,
       shoulderPain: Number(shoulderPain),
       backTightness: Number(backTightness),
       energy: Number(energy),
       notes: notes.trim(),
     });
+    setBodyFatPct('');
+    setMuscleMassKg('');
     setWaistCm('');
     setNotes('');
     setModalOpen(false);
@@ -159,9 +170,9 @@ export default function ProgressTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Weight Hero + Chart */}
+      {/* Weight Hero + Smart Scale Body Composition + Chart */}
       <section className="q-card">
-        <div className="q-section-head" style={{ marginBottom: 16 }}>
+        <div className="q-section-head" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
           <div>
             <p className="q-quiet">متوسط آخر ٧ قياسات</p>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
@@ -176,14 +187,33 @@ export default function ProgressTab({
                 </span>
               )}
             </div>
-            <p className="q-quiet" style={{ marginTop: 3 }}>
-              آخر مقاس وسط: <strong className="num">{latestWaist}</strong>
-            </p>
+            <div className="q-comp-strip">
+              {latestFatVal !== null && (
+                <span className="q-comp-chip num">
+                  الدهون: <strong>{latestFatVal}%</strong>
+                </span>
+              )}
+              {latestMuscleVal !== null && (
+                <span className="q-comp-chip num">
+                  العضلات: <strong>{latestMuscleVal} كجم</strong>
+                </span>
+              )}
+              <span className="q-comp-chip num">
+                الوسط: <strong>{latestWaistVal ? `${latestWaistVal} سم` : '—'}</strong>
+              </span>
+            </div>
           </div>
 
-          <button type="button" className="q-btn q-btn-primary q-btn-sm" onClick={() => setModalOpen(true)}>
-            <Plus size={15} /> سجّل قياس
-          </button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {onOpenDevices && (
+              <button type="button" className="q-btn q-btn-subtle q-btn-sm" onClick={onOpenDevices}>
+                <Bluetooth size={14} /> الميزان والساعة
+              </button>
+            )}
+            <button type="button" className="q-btn q-btn-primary q-btn-sm" onClick={() => setModalOpen(true)}>
+              <Plus size={15} /> سجّل قياس
+            </button>
+          </div>
         </div>
 
         <MinimalWeightChart entries={weightStats.entries} profile={USER_PROFILE} />
@@ -287,6 +317,13 @@ export default function ProgressTab({
                       <td className="num">{e.date}</td>
                       <td className="num">
                         <strong>{e.weightKg} كجم</strong>
+                        {(e.bodyFatPct || e.muscleMassKg) && (
+                          <div className="q-quiet" style={{ fontSize: '0.7rem' }}>
+                            {e.bodyFatPct ? `${e.bodyFatPct}% دهون` : ''}
+                            {e.bodyFatPct && e.muscleMassKg ? ' · ' : ''}
+                            {e.muscleMassKg ? `${e.muscleMassKg} عضلات` : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="num">{e.waistCm ? `${e.waistCm} سم` : '—'}</td>
                       <td className="num">
@@ -345,6 +382,17 @@ export default function ProgressTab({
               <div>
                 <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الوسط (سم)</label>
                 <input type="number" step="0.5" placeholder="اختياري" className="q-input" value={waistCm} onChange={(e) => setWaistCm(e.target.value)} />
+              </div>
+            </div>
+
+            <div className="q-grid-2">
+              <div>
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>نسبة الدهون (%)</label>
+                <input type="number" step="0.1" placeholder="من الميزان" className="q-input" value={bodyFatPct} onChange={(e) => setBodyFatPct(e.target.value)} />
+              </div>
+              <div>
+                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>الكتلة العضلية (كجم)</label>
+                <input type="number" step="0.1" placeholder="من الميزان" className="q-input" value={muscleMassKg} onChange={(e) => setMuscleMassKg(e.target.value)} />
               </div>
             </div>
 

@@ -5,6 +5,7 @@ import {
   Minus,
   Plus,
   ShieldAlert,
+  Watch,
 } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
 import { computeDayNutrition } from '../data/egyptianRecipes';
@@ -85,6 +86,7 @@ export default function TodayTab({
   onStartWorkoutFlow,
   onStartBackFlow,
   onStartMorningCheckin,
+  onOpenDevices,
   onNavigate,
   onShowToast,
 }) {
@@ -182,7 +184,19 @@ export default function TodayTab({
       <section className="q-card">
         <div className="q-section-head">
           <h2 className="q-section-title">النهاردة</h2>
-          <span className="q-quiet num">{habitsDone} من ٤ مكتمل</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {onOpenDevices && (
+              <button
+                type="button"
+                className="q-btn q-btn-ghost q-btn-sm"
+                style={{ color: 'var(--emerald)', paddingInline: 6 }}
+                onClick={onOpenDevices}
+              >
+                <Watch size={13} /> الساعة والميزان
+              </button>
+            )}
+            <span className="q-quiet num">{habitsDone} من ٤ مكتمل</span>
+          </div>
         </div>
 
         <div className="q-list">
@@ -268,17 +282,24 @@ export default function TodayTab({
             </div>
           </div>
 
-          {/* 4. Steps */}
+          {/* 4. Steps & Synced Watch Metrics */}
           <div className="q-list-row">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
               <span className={`q-check-circle ${stepsDone ? 'checked' : ''}`}>
                 <Check size={13} />
               </span>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>المشي والخطوات</div>
                 <div className="q-quiet num">
                   {(todayLog.steps || 0).toLocaleString('en-US')} من {phase.stepsTarget.toLocaleString('en-US')} خطوة
                 </div>
+                {(todayLog.activeCalories || todayLog.heartRateAvg) && (
+                  <div className="num" style={{ fontSize: '0.73rem', color: 'var(--emerald)', fontWeight: 600, marginTop: 2 }}>
+                    {todayLog.activeCalories ? `حرق ${todayLog.activeCalories} سعر` : ''}
+                    {todayLog.activeCalories && todayLog.heartRateAvg ? ' · ' : ''}
+                    {todayLog.heartRateAvg ? `النبض ${todayLog.heartRateAvg} ن/د` : ''}
+                  </div>
+                )}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 5 }}>

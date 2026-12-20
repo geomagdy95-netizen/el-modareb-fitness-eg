@@ -41,3 +41,14 @@ CREATE TABLE IF NOT EXISTS household_states (
   updated_at TEXT NOT NULL,
   FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS device_tokens (
+  user_id TEXT PRIMARY KEY,
+  token_hash TEXT UNIQUE NOT NULL,
+  token_preview TEXT NOT NULL,
+  last_sync_at TEXT,
+  last_source TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+

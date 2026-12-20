@@ -13,6 +13,7 @@ import { usePlan } from '../data/plansRegistry';
 import { exportStateAsJson, getTrafficLight } from '../utils/storage';
 import ExerciseIllustration from './ExerciseIllustration';
 import AdminUsersPanel from './AdminUsersPanel';
+import DeviceSyncPanel from './DeviceSyncPanel';
 
 export default function CoachSheet({
   open,
@@ -22,6 +23,8 @@ export default function CoachSheet({
   previewPlanId,
   onChangePreviewPlan,
   onHouseholdChanged,
+  onMergeDeviceRecords,
+  onReloadCloudState,
   onLogout,
   onClose,
   onToggleTheme,
@@ -110,14 +113,14 @@ export default function CoachSheet({
             <h2 className="q-section-title" style={{ fontSize: '1.08rem' }}>
               المفاصل والإعدادات
             </h2>
-            <p className="q-quiet">فكّ الضهر، مقياس الألم، أوزانك وتفضيلات التطبيق</p>
+            <p className="q-quiet">فكّ الضهر، الساعة والميزان، أوزانك وتفضيلات التطبيق</p>
           </div>
           <button type="button" className="q-icon-btn" aria-label="إغلاق" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
 
-        <div className="q-segmented">
+        <div className="q-segmented q-segmented-compact">
           <button
             type="button"
             className={`q-seg-btn ${section === 'back' ? 'active' : ''}`}
@@ -131,6 +134,13 @@ export default function CoachSheet({
             onClick={() => setSection('pain')}
           >
             الألم
+          </button>
+          <button
+            type="button"
+            className={`q-seg-btn ${section === 'devices' ? 'active' : ''}`}
+            onClick={() => setSection('devices')}
+          >
+            الأجهزة
           </button>
           <button
             type="button"
@@ -397,6 +407,15 @@ export default function CoachSheet({
               </a>
             </p>
           </div>
+        )}
+
+        {/* Section 3b: Watch & Smart Scale Sync */}
+        {section === 'devices' && (
+          <DeviceSyncPanel
+            onMergeRecords={onMergeDeviceRecords}
+            onReloadCloudState={onReloadCloudState}
+            onShowToast={onShowToast}
+          />
         )}
 
         {/* Section 4: Admin Invite & Family Management */}
