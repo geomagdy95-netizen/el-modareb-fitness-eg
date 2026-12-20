@@ -4,23 +4,34 @@ import {
   ChefHat,
   Clock,
   Flame,
+  Minus,
   Package,
   Plus,
   ShoppingCart,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
-import { evaluateRecipeStock, formatQty } from '../data/pantryCatalog';
+import {
+  evaluateRecipeStock,
+  formatQty,
+  getFamilyScaleFactor,
+  resolveFamilyPortionPlans,
+  scaleArabicAmountText,
+} from '../data/pantryCatalog';
 
 /**
  * Full Visual Recipe Drawer — Shows Preparation Step Photos + Final Dish Photo,
- * Exact Plan-Scaled Ingredients Checklist, Live Pantry Stock Consumption ("هتاخد كام من رصيدك"),
+ * Household Family-Scaled Cooking Quantities ("كميات الطبخ لـ N فرد"),
+ * Exact Plan-Scaled Personal Macros, Live Pantry Stock Consumption,
  * 1-Tap Add Missing to Shopping List, Step-by-Step Guide, and Deduct/Select CTAs.
  */
 export default function RecipeModal({
   recipe,
   planId,
   pantry,
+  familySize = 1,
+  household = null,
   isSelectedForDay,
   isDeductedForDay,
   selectedDayLabel,
@@ -31,13 +42,15 @@ export default function RecipeModal({
 }) {
   const [galleryIdx, setGalleryIdx] = useState(0);
   const [checkedIngs, setCheckedIngs] = useState({});
+  const [servings, setServings] = useState(() => Math.max(1, Number(familySize) || 1));
 
   useEffect(() => {
     if (!recipe) return;
     const lastIdx = Math.max(0, (recipe.prepGallery?.length || 1) - 1);
     setGalleryIdx(lastIdx);
     setCheckedIngs({});
-  }, [recipe?.id]);
+    setServings(Math.max(1, Number(familySize) || 1));
+  }, [recipe?.id, familySize]);
 
   if (!recipe) return null;
 
@@ -47,7 +60,14 @@ export default function RecipeModal({
       : [{ stage: 'المنتج النهائي', image: recipe.finalImage, caption: recipe.shortDesc }];
 
   const activePhoto = gallery[Math.min(galleryIdx, gallery.length - 1)];
-  const stockEval = evaluateRecipeStock(recipe.id, planId, pantry);
+  const householdMembers = household?.members || null;
+  const stockEval = evaluateRecipeStock(recipe.id, planId, pantry, servings, householdMembers);
+  const scaleFactor = getFamilyScaleFactor(planId, servings, householdMembers);
+  const portionPlans = resolveFamilyPortionPlans(planId, servings, householdMembers);
+  const memberNamesLabel =
+    servings > 1
+      ? portionPlans.map((p) => p.name).join(' + ')
+      : 'حصتك أنت فقط';
 
   const toggleIng = (idx) => {
     setCheckedIngs((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -121,64 +141,147 @@ export default function RecipeModal({
           )}
         </div>
 
-        {/* Full Macro Strip */}
-        <div className="q-macro-strip">
-          <div className="q-macro-box">
-            <span className="q-quiet">السعرات</span>
-            <strong className="num">{recipe.kcal}</strong>
-          </div>
-          <div className="q-macro-box">
-            <span className="q-quiet">البروتين</span>
-            <strong className="num" style={{ color: 'var(--emerald)' }}>
-              {recipe.protein} جم
-            </strong>
-          </div>
-          <div className="q-macro-box">
-            <span className="q-quiet">الكارب</span>
-            <strong className="num">{recipe.carbs} جم</strong>
-          </div>
-          <div className="q-macro-box">
-            <span className="q-quiet">الدهون</span>
-            <strong className="num">{recipe.fat} جم</strong>
-          </div>
-          <div className="q-macro-box">
-            <span className="q-quiet">الألياف</span>
-            <strong className="num">{recipe.fiber} جم</strong>
+        {/* Personal Plate Macros (Always per-person for your diet target) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span className="q-quiet" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
+            سعرات وماكروز حصتك أنت (طبق فرد واحد):
+          </span>
+          <div className="q-macro-strip">
+            <div className="q-macro-box">
+              <span className="q-quiet">السعرات</span>
+              <strong className="num">{recipe.kcal}</strong>
+            </div>
+            <div className="q-macro-box">
+              <span className="q-quiet">البروتين</span>
+              <strong className="num" style={{ color: 'var(--emerald)' }}>
+                {recipe.protein} جم
+              </strong>
+            </div>
+            <div className="q-macro-box">
+              <span className="q-quiet">الكارب</span>
+              <strong className="num">{recipe.carbs} جم</strong>
+            </div>
+            <div className="q-macro-box">
+              <span className="q-quiet">الدهون</span>
+              <strong className="num">{recipe.fat} جم</strong>
+            </div>
+            <div className="q-macro-box">
+              <span className="q-quiet">الألياف</span>
+              <strong className="num">{recipe.fiber} جم</strong>
+            </div>
           </div>
         </div>
 
-        {/* Live Pantry Stock Impact Section ("هتاخد كام من رصيدك؟") */}
+        {/* Household Servings Scaler Bar */}
+        <div
+          className="q-card q-card-tight"
+          style={{
+            background: 'var(--emerald-soft)',
+            borderColor: 'var(--emerald-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.88rem' }}>
+                <Users size={15} color="var(--emerald)" />
+                <span>كميات الطبخ لـ {servings} {servings === 1 ? 'فرد' : servings === 2 ? 'فردين' : 'أفراد'}</span>
+              </div>
+              <div className="q-quiet" style={{ fontSize: '0.74rem', marginTop: 2 }}>
+                {memberNamesLabel}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="q-step-circle"
+                style={{ width: 30, height: 30, borderRadius: 9 }}
+                aria-label="تقليل عدد الأفراد"
+                disabled={servings <= 1}
+                onClick={() => setServings((s) => Math.max(1, s - 1))}
+              >
+                <Minus size={13} />
+              </button>
+              <span className="num" style={{ minWidth: 46, textAlign: 'center', fontWeight: 800, fontSize: '0.9rem' }}>
+                {servings} فرد
+              </span>
+              <button
+                type="button"
+                className="q-step-circle"
+                style={{ width: 30, height: 30, borderRadius: 9 }}
+                aria-label="زيادة عدد الأفراد"
+                disabled={servings >= 12}
+                onClick={() => setServings((s) => Math.min(12, s + 1))}
+              >
+                <Plus size={13} />
+              </button>
+            </div>
+          </div>
+
+          {familySize > 1 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`q-pill ${servings === familySize ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+                onClick={() => setServings(familySize)}
+              >
+                للأسرة كلها ({familySize} أفراد)
+              </button>
+              <button
+                type="button"
+                className={`q-pill ${servings === 1 ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+                onClick={() => setServings(1)}
+              >
+                لحصتي أنا بس (1 فرد)
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Live Pantry Stock Impact Section ("هتاخد كام من رصيد المطبخ؟") */}
         {stockEval.rows.length > 0 && (
           <div className="q-card q-card-tight" style={{ background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Package size={15} color="var(--emerald)" />
                 <h3 className="q-section-title" style={{ fontSize: '0.9rem' }}>
-                  سحب الوجبة من رصيد المطبخ
+                  سحب الوجبة من رصيد المطبخ ({servings > 1 ? `لـ ${servings} أفراد` : 'لفرد واحد'})
                 </h3>
               </div>
               <span className={`q-pill ${stockEval.allEnough ? 'q-pill-emerald' : 'q-pill-amber'}`}>
-                {stockEval.allEnough ? 'رصيدك يكفي ✓' : `ناقص ${stockEval.missingCount} عنصر`}
+                {stockEval.allEnough
+                  ? servings > 1
+                    ? `رصيدك يكفي للأسرة ✓`
+                    : 'رصيدك يكفي ✓'
+                  : `ناقص ${stockEval.missingCount} عنصر`}
               </span>
             </div>
 
             <div className="q-list">
               {stockEval.rows.map((r) => (
-                <div key={r.itemId} className="q-list-row" style={{ paddingBlock: 7, gap: 8 }}>
-                  <div>
+                <div key={r.itemId} className="q-list-row" style={{ paddingBlock: 7, gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 140 }}>
                     <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>{r.name}</div>
                     <div className="q-quiet num" style={{ fontSize: '0.74rem' }}>
-                      الوجبة هتاخد: <strong style={{ color: 'var(--ink)' }}>{formatQty(r.qty)} {r.unit}</strong>
+                      المطلوب للطبخ: <strong style={{ color: 'var(--ink)' }}>{formatQty(r.qty)} {r.unit}</strong>
                     </div>
+                    {r.breakdown && r.breakdown.length > 1 && (
+                      <div className="q-quiet num" style={{ fontSize: '0.7rem', marginTop: 1 }}>
+                        ({r.breakdown.map((b) => `${b.name}: ${formatQty(b.qty)}`).join(' + ')})
+                      </div>
+                    )}
                   </div>
                   <div style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}>
                     {r.enough ? (
-                      <span className="num" style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--emerald)' }}>
+                      <span className="num" style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--emerald)' }}>
                         رصيدك {formatQty(r.available)} ← متبقي {formatQty(r.remaining)} {r.unit}
                       </span>
                     ) : (
                       <>
-                        <span className="num" style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--amber)' }}>
+                        <span className="num" style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--amber)' }}>
                           رصيدك {formatQty(r.available)} (ناقص {formatQty(r.shortage)} {r.unit})
                         </span>
                         {onAddMissingToShopping && (
@@ -211,17 +314,17 @@ export default function RecipeModal({
                   onAddMissingToShopping(missingMap);
                 }}
               >
-                <ShoppingCart size={13} /> أضف نواقص الوجبة دي لقائمة المشتريات
+                <ShoppingCart size={13} /> أضف نواقص الوجبة ({servings > 1 ? `${servings} أفراد` : 'فرد'}) للمشتريات
               </button>
             )}
           </div>
         )}
 
-        {/* Exact Ingredients Checklist */}
+        {/* Exact Ingredients Checklist (Scaled to Household Size!) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <h3 className="q-section-title" style={{ fontSize: '0.94rem' }}>
-              المكونات والكميات الدقيقة لخطتك
+              المكونات والكميات الدقيقة ({servings > 1 ? `للأسرة · ${servings} أفراد` : 'لفرد واحد'})
             </h3>
             <span className="q-quiet" style={{ fontSize: '0.75rem' }}>
               اضغط للتعليم أثناء التجهيز
@@ -230,6 +333,7 @@ export default function RecipeModal({
           <div className="q-list">
             {recipe.ingredients.map((ing, idx) => {
               const done = !!checkedIngs[idx];
+              const scaledAmt = scaleArabicAmountText(ing.amount, scaleFactor);
               return (
                 <button
                   key={idx}
@@ -258,10 +362,15 @@ export default function RecipeModal({
                     </span>
                   </div>
                   <span
-                    className="q-quiet"
-                    style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--emerald)', textAlign: 'left' }}
+                    className="q-quiet num"
+                    style={{
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      color: servings > 1 ? 'var(--emerald)' : 'var(--ink)',
+                      textAlign: 'left',
+                    }}
                   >
-                    {ing.amount}
+                    {scaledAmt}
                   </span>
                 </button>
               );
@@ -269,7 +378,7 @@ export default function RecipeModal({
           </div>
         </div>
 
-        {/* Step-by-Step Preparation Instructions */}
+        {/* Step-by-Step Preparation Guide */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <ChefHat size={16} color="var(--emerald)" />
@@ -278,10 +387,10 @@ export default function RecipeModal({
             </h3>
           </div>
           <ol className="q-recipe-steps">
-            {recipe.steps.map((st, idx) => (
+            {recipe.steps.map((step, idx) => (
               <li key={idx} className="q-recipe-step-item">
                 <span className="q-recipe-step-num num">{idx + 1}</span>
-                <span>{st}</span>
+                <span>{step}</span>
               </li>
             ))}
           </ol>
@@ -292,39 +401,49 @@ export default function RecipeModal({
           <div className="q-note-line" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
             <Sparkles size={15} color="var(--emerald)" style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
-              <strong>تكة المدرب:</strong> {recipe.coachTip}
+              <strong>نصيحة الكوتش: </strong>
+              {recipe.coachTip}
             </span>
           </div>
         )}
 
-        {/* Primary Action Footer */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
-          {isSelectedForDay && onToggleDeduct && (
+        {/* Sticky Bottom CTA: Select Meal + Deduct Scaled Pantry Stock */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+          {onToggleDeduct && (
             <button
               type="button"
-              className={`q-btn q-btn-full ${isDeductedForDay ? 'q-btn-subtle' : 'q-btn-emerald'}`}
-              style={{ whiteSpace: 'normal', textAlign: 'center' }}
-              onClick={onToggleDeduct}
+              className={`q-btn ${isDeductedForDay ? 'q-btn-subtle' : 'q-btn-emerald'}`}
+              style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', lineHeight: 1.35, paddingBlock: 10 }}
+              onClick={() => onToggleDeduct(servings)}
             >
-              <Package size={15} />
-              {isDeductedForDay
-                ? 'تم الخصم من الرصيد ✓ (استرجاع)'
-                : 'تم التحضير — خصم من الرصيد'}
+              <Package size={15} style={{ flexShrink: 0 }} />
+              <span>
+                {isDeductedForDay
+                  ? 'تم الخصم ✓ (استرجاع)'
+                  : servings > 1
+                  ? `تم التحضير — خصم للأسرة (${servings} أفراد)`
+                  : 'تم التحضير — خصم من الرصيد'}
+              </span>
             </button>
           )}
           <button
             type="button"
-            className={`q-btn q-btn-full ${isSelectedForDay ? 'q-btn-subtle' : 'q-btn-primary'}`}
-            style={{ whiteSpace: 'normal', textAlign: 'center' }}
+            className={`q-btn ${isSelectedForDay ? 'q-btn-subtle' : 'q-btn-primary'}`}
+            style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', lineHeight: 1.35, paddingBlock: 10 }}
             onClick={() => {
               onSelectForDay(recipe);
               onClose();
             }}
           >
-            <Flame size={15} />
-            {isSelectedForDay
-              ? `مختارة ليوم ${selectedDayLabel} ✓ (إلغاء)`
-              : `اختيار الوجبة ليوم ${selectedDayLabel}`}
+            {isSelectedForDay ? (
+              <>
+                <Check size={16} style={{ flexShrink: 0 }} /> مختارة ليوم {selectedDayLabel}
+              </>
+            ) : (
+              <>
+                <Flame size={16} style={{ flexShrink: 0 }} /> اختارها ليوم {selectedDayLabel}
+              </>
+            )}
           </button>
         </div>
       </div>

@@ -528,7 +528,7 @@ export function formatQty(val) {
 }
 
 export function getRecipeStockUsage(recipeId, planId) {
-  const key = planId === 'doha_postpartum' ? 'light' : 'standard';
+  const key = planId === 'doha_postpartum' || planId === 'light' ? 'light' : 'standard';
   const entry = RECIPE_STOCK_USAGE[recipeId];
   const rawList = entry?.[key] || entry?.standard || [];
   return rawList
@@ -547,11 +547,157 @@ export function getRecipeStockUsage(recipeId, planId) {
 }
 
 /**
- * Evaluates a recipe against current kitchen pantry stock.
- * Returns { rows: [{ itemId, name, unit, qty, available, remaining, enough }], missingCount, allEnough, hasAnyStock }
+ * Resolves the exact list of household portion entries for a given familySize & linked householdMembers.
+ * - Uses linked members' exact plans first (e.g. George standard + Doha light).
+ * - If familySize > linked members (e.g. kids/extra family without accounts), adds extra portions cleanly.
+ * - If familySize === 1, uses only the current user's planId.
  */
-export function evaluateRecipeStock(recipeId, planId, pantry = {}) {
-  const usage = getRecipeStockUsage(recipeId, planId);
+export function resolveFamilyPortionPlans(planId, familySize = 1, householdMembers = null) {
+  const count = Math.max(1, Math.min(12, Math.round(Number(familySize) || 1)));
+  if (count === 1) {
+    return [{ name: 'حصتك', planId: planId || 'male_main' }];
+  }
+
+  const members = Array.isArray(householdMembers) ? householdMembers : [];
+  if (members.length === 0) {
+    return Array.from({ length: count }, (_, idx) => ({
+      name: idx === 0 ? 'حصتك' : `فرد ${idx + 1}`,
+      planId: planId || 'male_main',
+    }));
+  }
+
+  // Keep current user's plan first if familySize < members.length
+  const sorted = [...members].sort((a, b) => {
+    const aMatch = (a.planId || 'male_main') === planId ? 0 : 1;
+    const bMatch = (b.planId || 'male_main') === planId ? 0 : 1;
+    return aMatch - bMatch;
+  });
+
+  const list = sorted.slice(0, count).map((m) => ({
+    name: m.name || 'فرد',
+    planId: m.planId || 'male_main',
+  }));
+
+  while (list.length < count) {
+    list.push({
+      name: `فرد ${list.length + 1}`,
+      planId: 'light', // average family/additional member portion
+    });
+  }
+  return list;
+}
+
+/**
+ * Computes exact recipe ingredient quantities scaled for `familySize` household members,
+ * including per-member breakdown when multiple household members have different plans.
+ */
+export function getScaledRecipeStockUsage(
+  recipeId,
+  planId,
+  familySize = 1,
+  householdMembers = null
+) {
+  const plans = resolveFamilyPortionPlans(planId, familySize, householdMembers);
+  if (plans.length === 1) {
+    return getRecipeStockUsage(recipeId, plans[0].planId).map((u) => ({
+      ...u,
+      breakdown: null,
+    }));
+  }
+
+  const totals = {};
+  const breakdowns = {};
+  plans.forEach((member) => {
+    const usage = getRecipeStockUsage(recipeId, member.planId);
+    usage.forEach((u) => {
+      totals[u.itemId] = Number(((totals[u.itemId] || 0) + u.qty).toFixed(2));
+      if (!breakdowns[u.itemId]) breakdowns[u.itemId] = [];
+      breakdowns[u.itemId].push({ name: member.name, qty: u.qty });
+    });
+  });
+
+  return Object.entries(totals)
+    .map(([itemId, qty]) => {
+      const meta = PANTRY_MAP[itemId];
+      if (!meta) return null;
+      return {
+        itemId,
+        name: meta.name,
+        unit: meta.unit,
+        qty,
+        category: meta.category,
+        breakdown: breakdowns[itemId] || null,
+      };
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Computes effective scaling multiplier relative to the current user's single portion
+ * (e.g. George standard + Doha light ≈ 1.68x George's single portion; 3 solo standard = 3x).
+ */
+export function getFamilyScaleFactor(planId, familySize = 1, householdMembers = null) {
+  const plans = resolveFamilyPortionPlans(planId, familySize, householdMembers);
+  if (plans.length <= 1) return 1;
+  const weightOf = (pid) => (pid === 'doha_postpartum' || pid === 'light' ? 0.68 : 1);
+  const myWeight = weightOf(planId);
+  const totalWeight = plans.reduce((sum, p) => sum + weightOf(p.planId), 0);
+  return Number((totalWeight / myWeight).toFixed(2));
+}
+
+/**
+ * Scales Arabic/Western numbers and common Egyptian fractions ("نص", "ربع", "¾") inside
+ * recipe ingredient amount strings cleanly for family cooking!
+ */
+export function scaleArabicAmountText(amountText, multiplier = 1) {
+  if (!amountText || Math.abs(multiplier - 1) < 0.01) return amountText;
+  const toWestern = (s) =>
+    String(s).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+
+  let str = toWestern(amountText);
+  // Replace Arabic fraction words before units when standalone
+  str = str.replace(/(^|\s)نص(?=\s)/g, '$10.5');
+  str = str.replace(/(^|\s)ربع(?=\s)/g, '$10.25');
+  str = str.replace(/¾/g, '0.75');
+
+  const formatScaledNum = (n) => {
+    const scaled = n * multiplier;
+    if (scaled >= 50) return String(Math.round(scaled / 5) * 5);
+    if (scaled >= 10) return String(Math.round(scaled));
+    const roundedHalf = Math.round(scaled * 2) / 2;
+    return Number.isInteger(roundedHalf) ? String(roundedHalf) : roundedHalf.toFixed(1);
+  };
+
+  let replaced = false;
+  const out = str.replace(/(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?/g, (match, a, b) => {
+    // Don't scale percentage markers like "10%" or temperatures like "190°"
+    replaced = true;
+    const na = parseFloat(a);
+    if (b !== undefined) {
+      const nb = parseFloat(b);
+      return `${formatScaledNum(na)}–${formatScaledNum(nb)}`;
+    }
+    return formatScaledNum(na);
+  });
+
+  if (!replaced) {
+    return `${amountText} (×${formatQty(multiplier)})`;
+  }
+  return out;
+}
+
+/**
+ * Evaluates a recipe against current kitchen pantry stock for `familySize` members.
+ * Returns { rows: [{ itemId, name, unit, qty, available, remaining, enough, breakdown }], missingCount, allEnough, hasAnyStock, familySize }
+ */
+export function evaluateRecipeStock(
+  recipeId,
+  planId,
+  pantry = {},
+  familySize = 1,
+  householdMembers = null
+) {
+  const usage = getScaledRecipeStockUsage(recipeId, planId, familySize, householdMembers);
   const hasAnyStock = Object.values(pantry || {}).some((v) => Number(v) > 0);
   const rows = usage.map((u) => {
     const available = Math.max(0, Number(pantry?.[u.itemId] || 0));
@@ -571,36 +717,26 @@ export function evaluateRecipeStock(recipeId, planId, pantry = {}) {
     missingCount,
     allEnough: missingCount === 0 && rows.length > 0,
     hasAnyStock,
+    familySize: Math.max(1, Math.round(Number(familySize) || 1)),
   };
 }
 
 /**
- * Returns combined stock usage for a recipe across all members in a household
- * (e.g. standard 250g + light 160g = 410g chicken breast for a 2-person family).
+ * Returns combined stock usage for a recipe across all members in a household.
  */
-export function getCombinedFamilyUsage(recipeId, householdMembers = []) {
-  if (!Array.isArray(householdMembers) || householdMembers.length <= 1) return null;
-  const totals = {};
-  householdMembers.forEach((member) => {
-    const usage = getRecipeStockUsage(recipeId, member.planId || 'male_main');
-    usage.forEach((u) => {
-      totals[u.itemId] = Number(((totals[u.itemId] || 0) + u.qty).toFixed(2));
-    });
-  });
-  return Object.entries(totals)
-    .map(([itemId, qty]) => {
-      const meta = PANTRY_MAP[itemId];
-      if (!meta) return null;
-      return { itemId, name: meta.name, unit: meta.unit, qty, category: meta.category };
-    })
-    .filter(Boolean);
+export function getCombinedFamilyUsage(recipeId, householdMembers = [], familySize = null, fallbackPlanId = 'male_main') {
+  const effectiveCount = Math.max(
+    1,
+    Math.round(Number(familySize) || (Array.isArray(householdMembers) ? householdMembers.length : 1))
+  );
+  if (effectiveCount <= 1) return null;
+  return getScaledRecipeStockUsage(recipeId, fallbackPlanId, effectiveCount, householdMembers);
 }
 
 /**
  * Aggregates all ingredients needed across a list of dateKeys' selected meals,
- * subtracting current kitchen stock to produce smart missing shopping quantities.
- * When householdMembers has >1 members and sharedMealsByDate is provided,
- * sums exact portions for EVERY member in the family!
+ * subtracting current kitchen stock to produce smart missing shopping quantities
+ * scaled cleanly by `familySize` and linked `householdMembers`!
  */
 export function calculateMissingForDates(
   dateKeys,
@@ -608,20 +744,24 @@ export function calculateMissingForDates(
   planId,
   pantry = {},
   householdMembers = null,
-  sharedMealsByDate = null
+  sharedMealsByDate = null,
+  familySize = 1
 ) {
   const needed = {};
-  const isFamily = Array.isArray(householdMembers) && householdMembers.length > 1;
-  const memberPlans = isFamily ? householdMembers.map((m) => m.planId || 'male_main') : [planId];
+  const effectiveCount = Math.max(
+    1,
+    Math.round(Number(familySize) || (Array.isArray(householdMembers) ? householdMembers.length : 1))
+  );
+  const plans = resolveFamilyPortionPlans(planId, effectiveCount, householdMembers);
 
   dateKeys.forEach((dk) => {
     const log = dailyLogs?.[dk];
     const selected = sharedMealsByDate?.[dk] || log?.mealsSelected || {};
     const deducted = log?.deductedSlots || {};
     Object.entries(selected).forEach(([slotId, recipeId]) => {
-      if (!isFamily && deducted[slotId]) return;
-      memberPlans.forEach((mPlan) => {
-        const usage = getRecipeStockUsage(recipeId, mPlan);
+      if (deducted[slotId]) return;
+      plans.forEach((member) => {
+        const usage = getRecipeStockUsage(recipeId, member.planId);
         usage.forEach((u) => {
           needed[u.itemId] = Number(((needed[u.itemId] || 0) + u.qty).toFixed(2));
         });
@@ -639,3 +779,4 @@ export function calculateMissingForDates(
   });
   return missing;
 }
+

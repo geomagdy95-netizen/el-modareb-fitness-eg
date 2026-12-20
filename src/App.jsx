@@ -27,7 +27,7 @@ import {
   saveHouseholdState,
 } from './utils/api';
 import { getPlanById, PlanProvider } from './data/plansRegistry';
-import { getRecipeStockUsage } from './data/pantryCatalog';
+import { getScaledRecipeStockUsage } from './data/pantryCatalog';
 import { mergeHealthRecordsIntoState } from './utils/deviceSync';
 import AuthGate from './components/AuthGate';
 import TodayTab from './components/TodayTab';
@@ -231,7 +231,9 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           shoppingList: {},
           customShopping: [],
           shoppingMeta: {},
+          familySize: null,
           sharedMealsByDate: {},
+          sharedDeductedSlotsByDate: {},
         };
         const next = updater(base);
         queueHouseholdSave(next);
@@ -242,7 +244,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   );
 
   // Build effective merged state so TodayTab, NutritionTab, RecipeModal & ShoppingPantryPanel
-  // seamlessly read shared family pantry, shoppingList, customShopping, shoppingMeta & daily meals!
+  // seamlessly read shared family pantry, shoppingList, customShopping, familySize & daily meals!
   const effectiveState = useMemo(() => {
     if (!currentUser.householdId || !householdState) return state;
     const mergedDailyLogs = { ...state.dailyLogs };
@@ -251,6 +253,16 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
       mergedDailyLogs[dk] = {
         ...existing,
         mealsSelected: sharedMeals,
+      };
+    });
+    Object.entries(householdState.sharedDeductedSlotsByDate || {}).forEach(([dk, sharedDeducted]) => {
+      const existing = mergedDailyLogs[dk] || {};
+      mergedDailyLogs[dk] = {
+        ...existing,
+        deductedSlots: {
+          ...(existing.deductedSlots || {}),
+          ...(sharedDeducted || {}),
+        },
       };
     });
     return {
@@ -264,9 +276,15 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
         householdState.shoppingMeta && typeof householdState.shoppingMeta === 'object'
           ? householdState.shoppingMeta
           : {},
+      familySize: householdState.familySize || state.familySize || null,
       dailyLogs: mergedDailyLogs,
     };
   }, [state, currentUser.householdId, householdState]);
+
+  const effectiveFamilySize = Math.max(
+    1,
+    Math.min(12, Number(effectiveState.familySize) || household?.members?.length || 1)
+  );
 
   useEffect(() => {
     const theme = state.theme === 'dark' ? 'dark' : 'light';
@@ -452,8 +470,16 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     setState((prev) => ({ ...prev, shoppingList: applyMissing(prev.shoppingList) }));
   };
 
-  const handleToggleMealDeduct = (dateKey, slotId, recipeId) => {
-    const currentLog = getDailyLog(state, dateKey);
+  const handleUpdateFamilySize = (nextSize) => {
+    const cleanSize = Math.max(1, Math.min(12, Math.round(Number(nextSize) || 1)));
+    if (currentUser.householdId) {
+      mutateHouseholdState((prev) => ({ ...prev, familySize: cleanSize }));
+    }
+    setState((prev) => ({ ...prev, familySize: cleanSize }));
+  };
+
+  const handleToggleMealDeduct = (dateKey, slotId, recipeId, servingsOverride = null) => {
+    const currentLog = getDailyLog(effectiveState, dateKey);
     const existingDeduction = currentLog.deductedSlots?.[slotId];
 
     if (existingDeduction) {
@@ -467,7 +493,17 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
       };
 
       if (currentUser.householdId) {
-        mutateHouseholdState((prev) => ({ ...prev, pantry: refundPantry(prev.pantry) }));
+        mutateHouseholdState((prev) => {
+          const nextSharedDeducted = { ...(prev.sharedDeductedSlotsByDate || {}) };
+          const dayMap = { ...(nextSharedDeducted[dateKey] || {}) };
+          delete dayMap[slotId];
+          nextSharedDeducted[dateKey] = dayMap;
+          return {
+            ...prev,
+            pantry: refundPantry(prev.pantry),
+            sharedDeductedSlotsByDate: nextSharedDeducted,
+          };
+        });
       }
       setState((prev) => {
         const log = getDailyLog(prev, dateKey);
@@ -486,9 +522,18 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
       return;
     }
 
-    // Deduct this user's portion from shared or personal pantry
+    // Deduct full household servings (or override count) from shared or personal pantry
     const activePantry = effectiveState.pantry || {};
-    const usage = getRecipeStockUsage(recipeId, effectivePlanId);
+    const targetServings = Math.max(
+      1,
+      Math.min(12, Math.round(Number(servingsOverride) || effectiveFamilySize))
+    );
+    const usage = getScaledRecipeStockUsage(
+      recipeId,
+      effectivePlanId,
+      targetServings,
+      household?.members || null
+    );
     const deductedRecord = {};
     const nextPantry = { ...activePantry };
     usage.forEach((u) => {
@@ -501,7 +546,18 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     });
 
     if (currentUser.householdId) {
-      mutateHouseholdState((prev) => ({ ...prev, pantry: nextPantry }));
+      mutateHouseholdState((prev) => {
+        const nextSharedDeducted = { ...(prev.sharedDeductedSlotsByDate || {}) };
+        nextSharedDeducted[dateKey] = {
+          ...(nextSharedDeducted[dateKey] || {}),
+          [slotId]: deductedRecord,
+        };
+        return {
+          ...prev,
+          pantry: nextPantry,
+          sharedDeductedSlotsByDate: nextSharedDeducted,
+        };
+      });
     }
     setState((prev) => {
       const log = getDailyLog(prev, dateKey);
@@ -517,7 +573,11 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
         },
       };
     });
-    showToast('تم خصم مكونات الوجبة من رصيد المطبخ ✓');
+    showToast(
+      targetServings > 1
+        ? `تم خصم مكونات الوجبة للأسرة (${targetServings} أفراد) من الرصيد ✓`
+        : 'تم خصم مكونات الوجبة من رصيد المطبخ ✓'
+    );
   };
 
   const handleSaveExercise = (exerciseId, sets, phaseId) => {
@@ -725,6 +785,8 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
             <NutritionTab
               state={effectiveState}
               household={household}
+              familySize={effectiveFamilySize}
+              onChangeFamilySize={handleUpdateFamilySize}
               sharedMealsByDate={householdState?.sharedMealsByDate || null}
               onRefreshHousehold={() => refreshHousehold(false)}
               onUpdateDayLog={handleUpdateDayLog}

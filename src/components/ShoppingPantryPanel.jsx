@@ -45,6 +45,7 @@ export default function ShoppingPantryPanel({
   state,
   planId,
   household,
+  familySize = 1,
   sharedMealsByDate,
   weekDateKeys,
   onUpdatePantry,
@@ -336,7 +337,8 @@ export default function ShoppingPantryPanel({
       planId,
       pantry,
       household?.members || null,
-      sharedMealsByDate || null
+      sharedMealsByDate || null,
+      familySize
     );
     const count = Object.keys(missing).length;
     if (count === 0) {
@@ -355,8 +357,8 @@ export default function ShoppingPantryPanel({
     setView('shopping');
     const rangeLabel = autoRange === '2days' ? 'النهاردة وبكرة' : 'الأسبوع';
     onShowToast(
-      isFamily
-        ? `تمت إضافة ${count} عنصر ناقص للعيلة (${household.members.length} أفراد) لـ ${rangeLabel} ✓`
+      familySize > 1
+        ? `تمت إضافة ${count} عنصر ناقص للأسرة (${familySize} أفراد) لـ ${rangeLabel} ✓`
         : `تمت إضافة ${count} عنصر ناقص لوجبات ${rangeLabel} ✓`
     );
   };
@@ -469,8 +471,8 @@ export default function ShoppingPantryPanel({
             onClick={handleAutoFillFromMeals}
           >
             <Sparkles size={13} color="var(--emerald)" />{' '}
-            {isFamily
-              ? `احسب نواقص العيلة (${household.members.length} أفراد) — ${autoRange === '2days' ? 'يومين' : 'الأسبوع'}`
+            {familySize > 1
+              ? `احسب نواقص الأسرة (${familySize} أفراد) — ${autoRange === '2days' ? 'يومين' : 'الأسبوع'}`
               : `احسب نواقص وجبات ${autoRange === '2days' ? 'النهاردة وبكرة' : 'الأسبوع'}`}
           </button>
         </div>

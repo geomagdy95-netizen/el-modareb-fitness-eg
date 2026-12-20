@@ -5,12 +5,14 @@ import {
   Clock,
   Heart,
   Home,
+  Minus,
   Moon,
   Package,
   Plus,
   RefreshCw,
   Sparkles,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
 import {
@@ -22,7 +24,7 @@ import {
   MEAL_SLOTS_META,
   resolveRecipeForPlan,
 } from '../data/egyptianRecipes';
-import { evaluateRecipeStock, formatQty, getCombinedFamilyUsage } from '../data/pantryCatalog';
+import { evaluateRecipeStock, formatQty, getRecipeStockUsage } from '../data/pantryCatalog';
 import { getDailyLog, getTodayKey } from '../utils/storage';
 import RecipeModal from './RecipeModal';
 import ShoppingPantryPanel from './ShoppingPantryPanel';
@@ -72,6 +74,8 @@ function formatStockPreviewLine(rows) {
 export default function NutritionTab({
   state,
   household,
+  familySize = 1,
+  onChangeFamilySize,
   sharedMealsByDate,
   onRefreshHousehold,
   onUpdateDayLog,
@@ -214,37 +218,105 @@ export default function NutritionTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Shared Family Household Banner */}
-      {household && (
-        <div
-          className="q-note-line"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Home size={15} color="var(--emerald)" style={{ flexShrink: 0 }} />
-            <span style={{ fontSize: '0.82rem' }}>
-              <strong>{household.name}</strong> (وجبات ومخزون مشترك:{' '}
-              {(household.members || []).map((m) => m.name).join(' · ')})
-            </span>
+      {/* Household Family Size & Sync Bar — Scales All Meal Quantities Automatically */}
+      <div
+        className="q-card q-card-tight"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexWrap: 'wrap',
+          paddingBlock: 11,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1 }}>
+          <span
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 10,
+              background: 'var(--emerald-soft)',
+              color: 'var(--emerald)',
+              display: 'grid',
+              placeItems: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {household ? <Home size={16} /> : <Users size={16} />}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: '0.84rem', lineHeight: 1.3 }}>
+              {household ? household.name : 'عدد أفراد الأسرة في الوجبات'}
+            </div>
+            <div className="q-quiet" style={{ fontSize: '0.73rem', marginTop: 1 }}>
+              {household
+                ? `مشترك (${(household.members || []).map((m) => m.name).join(' · ')})`
+                : familySize > 1
+                ? `كميات الطبخ والمشتريات محسوبة لـ ${familySize} أفراد`
+                : 'غيّر العدد عشان كميات الطبخ تتظبط أوتوماتيك'}
+            </div>
           </div>
-          {onRefreshHousehold && (
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {onChangeFamilySize && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <button
+                type="button"
+                className="q-step-circle"
+                style={{ width: 28, height: 28, borderRadius: 8 }}
+                aria-label="تقليل عدد أفراد الأسرة"
+                disabled={familySize <= 1}
+                onClick={() => {
+                  const next = Math.max(1, familySize - 1);
+                  onChangeFamilySize(next);
+                  onShowToast(`تم ضبط كميات الوجبات لـ ${next} ${next === 1 ? 'فرد' : next === 2 ? 'فردين' : 'أفراد'} ✓`);
+                }}
+              >
+                <Minus size={12} />
+              </button>
+              <span
+                className="num"
+                style={{
+                  minWidth: 50,
+                  textAlign: 'center',
+                  fontWeight: 800,
+                  fontSize: '0.82rem',
+                  color: familySize > 1 ? 'var(--emerald)' : 'var(--ink)',
+                }}
+              >
+                {familySize} {familySize === 1 ? 'فرد' : familySize === 2 ? 'فردين' : 'أفراد'}
+              </span>
+              <button
+                type="button"
+                className="q-step-circle"
+                style={{ width: 28, height: 28, borderRadius: 8 }}
+                aria-label="زيادة عدد أفراد الأسرة"
+                disabled={familySize >= 12}
+                onClick={() => {
+                  const next = Math.min(12, familySize + 1);
+                  onChangeFamilySize(next);
+                  onShowToast(`تم ضبط كميات الوجبات لـ ${next} ${next === 2 ? 'فردين' : 'أفراد'} ✓`);
+                }}
+              >
+                <Plus size={12} />
+              </button>
+            </div>
+          )}
+          {household && onRefreshHousehold && (
             <button
               type="button"
               className="q-btn q-btn-subtle q-btn-sm"
-              style={{ padding: '4px 9px', fontSize: '0.73rem' }}
+              style={{ padding: '4px 8px', fontSize: '0.72rem' }}
               onClick={onRefreshHousehold}
+              aria-label="تحديث بيانات العيلة"
             >
-              <RefreshCw size={12} /> تحديث
+              <RefreshCw size={12} />
             </button>
           )}
         </div>
-      )}
+      </div>
 
       {/* Day-by-Day Flexible Date Strip */}
       <div className="q-day-strip" role="tablist" aria-label="اختر اليوم لتخطيط الوجبات">
@@ -437,8 +509,16 @@ export default function NutritionTab({
             const isDeducted = !!dayLog.deductedSlots?.[slot.slotId];
             const isExpanded = expandedSlotId === slot.slotId || !pickedRecipe;
             const pickedStock = pickedRecipe
-              ? evaluateRecipeStock(pickedRecipe.id, planId, pantry)
+              ? evaluateRecipeStock(
+                  pickedRecipe.id,
+                  planId,
+                  pantry,
+                  familySize,
+                  household?.members || null
+                )
               : null;
+            const personalUsage =
+              pickedRecipe && familySize > 1 ? getRecipeStockUsage(pickedRecipe.id, planId) : null;
 
             return (
               <section key={slot.slotId} className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -447,7 +527,7 @@ export default function NutritionTab({
                     <h2 className="q-section-title">{slot.title}</h2>
                     <span className="q-quiet">
                       {pickedRecipe
-                        ? `تم الاختيار · ${pickedRecipe.protein} جم بروتين · ${pickedRecipe.kcal} سعر`
+                        ? `تم الاختيار · حصتك: ${pickedRecipe.protein} جم بروتين · ${pickedRecipe.kcal} سعر`
                         : `${slotRecipes.length} اختيارات جاهزة بالوصفات والصور`}
                     </span>
                   </div>
@@ -465,7 +545,7 @@ export default function NutritionTab({
                   )}
                 </div>
 
-                {/* Selected Meal Spotlight Card with Live Stock Consumption */}
+                {/* Selected Meal Spotlight Card with Live Household-Scaled Stock Consumption */}
                 {pickedRecipe && pickedStock && (
                   <div className="q-meal-selected-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -488,19 +568,23 @@ export default function NutritionTab({
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
                           {isDeducted ? (
-                            <span className="q-pill q-pill-emerald">تم الخصم من الرصيد ✓</span>
+                            <span className="q-pill q-pill-emerald">
+                              {familySize > 1 ? `تم التحضير والخصم (${familySize} أفراد) ✓` : 'تم الخصم من الرصيد ✓'}
+                            </span>
                           ) : pickedStock.allEnough ? (
-                            <span className="q-pill q-pill-emerald">رصيد المطبخ يكفي ✓</span>
+                            <span className="q-pill q-pill-emerald">
+                              {familySize > 1 ? `رصيد المطبخ يكفي للأسرة (${familySize} أفراد) ✓` : 'رصيد المطبخ يكفي ✓'}
+                            </span>
                           ) : (
                             <span className="q-pill q-pill-amber">
-                              ناقص {pickedStock.missingCount} عنصر من الرصيد
+                              ناقص {pickedStock.missingCount} عنصر {familySize > 1 ? `لـ ${familySize} أفراد` : 'من الرصيد'}
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    {/* Clear Stock Consumption Breakdown Line (Personal + Family Combined) */}
+                    {/* Clear Stock Consumption Breakdown Line (Family Pot Total + Personal Plate) */}
                     <div
                       className="q-quiet num"
                       style={{
@@ -515,25 +599,25 @@ export default function NutritionTab({
                         gap: 4,
                       }}
                     >
-                      <div>
-                        <strong style={{ color: 'var(--ink)' }}>حصتك هتاخد من الرصيد: </strong>
+                      <div style={familySize > 1 ? { color: 'var(--emerald)', fontWeight: 600 } : undefined}>
+                        <strong style={{ color: familySize > 1 ? 'var(--emerald)' : 'var(--ink)' }}>
+                          {familySize > 1
+                            ? `كمية الطبخ للأسرة (${familySize} ${familySize === 2 ? 'فردين' : 'أفراد'}): `
+                            : 'حصتك هتاخد من الرصيد: '}
+                        </strong>
                         {pickedStock.rows
                           .map((r) => `${formatQty(r.qty)} ${r.unit} ${r.name}`)
                           .join(' · ')}
                       </div>
-                      {household?.members?.length > 1 && (() => {
-                        const famRows = getCombinedFamilyUsage(pickedRecipe.id, household.members);
-                        if (!famRows || famRows.length === 0) return null;
-                        return (
-                          <div style={{ color: 'var(--emerald)', fontWeight: 600 }}>
-                            إجمالي {household.name} ({household.members.length} أفراد):{' '}
-                            {famRows
-                              .slice(0, 4)
-                              .map((r) => `${formatQty(r.qty)} ${r.unit} ${r.name}`)
-                              .join(' · ')}
-                          </div>
-                        );
-                      })()}
+                      {familySize > 1 && personalUsage && (
+                        <div>
+                          <strong style={{ color: 'var(--ink)' }}>حصتك أنت (فرد واحد): </strong>
+                          {personalUsage
+                            .slice(0, 4)
+                            .map((r) => `${formatQty(r.qty)} ${r.unit} ${r.name}`)
+                            .join(' · ')}
+                        </div>
+                      )}
                     </div>
 
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -545,7 +629,7 @@ export default function NutritionTab({
                           setActiveRecipeSlotId(slot.slotId);
                         }}
                       >
-                        <BookOpen size={13} /> الوصفة والصور
+                        <BookOpen size={13} /> الوصفة والكميات
                       </button>
                       <button
                         type="button"
@@ -553,7 +637,11 @@ export default function NutritionTab({
                         onClick={() => onToggleMealDeduct(selectedDateKey, slot.slotId, pickedRecipe.id)}
                       >
                         <Package size={13} />
-                        {isDeducted ? 'استرجاع الرصيد' : 'تم التحضير (خصم)'}
+                        {isDeducted
+                          ? 'استرجاع الرصيد'
+                          : familySize > 1
+                          ? `تم التحضير (خصم ${familySize} أفراد)`
+                          : 'تم التحضير (خصم)'}
                       </button>
                       <button
                         type="button"
@@ -576,7 +664,13 @@ export default function NutritionTab({
                     )}
                     {slotRecipes.map((rec) => {
                       const isPicked = pickedId === rec.id;
-                      const stock = evaluateRecipeStock(rec.id, planId, pantry);
+                      const stock = evaluateRecipeStock(
+                        rec.id,
+                        planId,
+                        pantry,
+                        familySize,
+                        household?.members || null
+                      );
                       return (
                         <div
                           key={rec.id}
@@ -693,7 +787,13 @@ export default function NutritionTab({
             {filteredLibrary.map((rec) => {
               const targetSlot = resolveDefaultSlotForRecipe(rec);
               const isPicked = dayLog.mealsSelected?.[targetSlot] === rec.id;
-              const stock = evaluateRecipeStock(rec.id, planId, pantry);
+              const stock = evaluateRecipeStock(
+                rec.id,
+                planId,
+                pantry,
+                familySize,
+                household?.members || null
+              );
               return (
                 <article key={rec.id} className="q-recipe-card">
                   <div
@@ -719,7 +819,8 @@ export default function NutritionTab({
                       {rec.title}
                     </div>
                     <p className="q-quiet" style={{ fontSize: '0.75rem', lineHeight: 1.45 }}>
-                      بتسحب: {formatStockPreviewLine(stock.rows)}
+                      {familySize > 1 ? `للأسرة (${familySize} أفراد): ` : 'بتسحب: '}
+                      {formatStockPreviewLine(stock.rows)}
                     </p>
                     <div className="num" style={{ fontSize: '0.78rem', fontWeight: 700, marginTop: 2 }}>
                       <span style={{ color: 'var(--emerald)' }}>{rec.protein} جم بروتين</span> · {rec.kcal} سعر
@@ -734,7 +835,7 @@ export default function NutritionTab({
                           setActiveRecipeSlotId(targetSlot);
                         }}
                       >
-                        الوصفة والصور
+                        الوصفة والكميات
                       </button>
                       <button
                         type="button"
@@ -758,6 +859,7 @@ export default function NutritionTab({
           state={state}
           planId={planId}
           household={household}
+          familySize={familySize}
           sharedMealsByDate={sharedMealsByDate}
           weekDateKeys={weekDateKeys}
           onUpdatePantry={onUpdatePantry}
@@ -888,11 +990,13 @@ export default function NutritionTab({
         </div>
       )}
 
-      {/* Full Visual Recipe Modal (Prep Photos + Final Dish + Live Stock + Ingredients + Steps) */}
+      {/* Full Visual Recipe Modal (Prep Photos + Final Dish + Live Family-Scaled Stock & Ingredients) */}
       <RecipeModal
         recipe={activeRecipe}
         planId={planId}
         pantry={pantry}
+        familySize={familySize}
+        household={household}
         isSelectedForDay={
           !!(
             activeRecipe &&
@@ -914,7 +1018,8 @@ export default function NutritionTab({
         }}
         onToggleDeduct={
           activeRecipe && activeRecipeSlotId
-            ? () => onToggleMealDeduct(selectedDateKey, activeRecipeSlotId, activeRecipe.id)
+            ? (servingsCount) =>
+                onToggleMealDeduct(selectedDateKey, activeRecipeSlotId, activeRecipe.id, servingsCount)
             : undefined
         }
         onAddMissingToShopping={(missingMap) => {

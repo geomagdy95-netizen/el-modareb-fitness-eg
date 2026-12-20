@@ -50,6 +50,8 @@ export function createDefaultState(planProfile = null) {
     customShopping: [],
     // Optional metadata per catalog shopping item ({ note, price, checked })
     shoppingMeta: {},
+    // Number of household members to scale meal cooking quantities for (null = auto from linked family or 1)
+    familySize: null,
     // Independent personal daily to-do list items
     todos: [],
     bodyEntries: [
@@ -82,6 +84,10 @@ export function normalizeState(parsed, planProfile = null) {
     customShopping: Array.isArray(parsed.customShopping) ? parsed.customShopping : [],
     shoppingMeta:
       parsed.shoppingMeta && typeof parsed.shoppingMeta === 'object' ? parsed.shoppingMeta : {},
+    familySize:
+      parsed.familySize && Number(parsed.familySize) >= 1
+        ? Math.min(12, Math.round(Number(parsed.familySize)))
+        : null,
     todos: Array.isArray(parsed.todos) ? parsed.todos : [],
     bodyEntries:
       Array.isArray(parsed.bodyEntries) && parsed.bodyEntries.length > 0

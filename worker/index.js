@@ -755,7 +755,9 @@ async function handleApi(request, env) {
       shoppingList: {},
       customShopping: [],
       shoppingMeta: {},
+      familySize: null,
       sharedMealsByDate: {},
+      sharedDeductedSlotsByDate: {},
     };
     if (row?.state_json) {
       try {
@@ -766,7 +768,15 @@ async function handleApi(request, env) {
           customShopping: Array.isArray(raw.customShopping) ? raw.customShopping : [],
           shoppingMeta:
             raw.shoppingMeta && typeof raw.shoppingMeta === 'object' ? raw.shoppingMeta : {},
+          familySize:
+            raw.familySize && Number(raw.familySize) >= 1
+              ? Math.min(12, Math.round(Number(raw.familySize)))
+              : null,
           sharedMealsByDate: raw.sharedMealsByDate || {},
+          sharedDeductedSlotsByDate:
+            raw.sharedDeductedSlotsByDate && typeof raw.sharedDeductedSlotsByDate === 'object'
+              ? raw.sharedDeductedSlotsByDate
+              : {},
         };
       } catch {
         // fallback empty
@@ -795,9 +805,18 @@ async function handleApi(request, env) {
         body.state.shoppingMeta && typeof body.state.shoppingMeta === 'object'
           ? body.state.shoppingMeta
           : {},
+      familySize:
+        body.state.familySize && Number(body.state.familySize) >= 1
+          ? Math.min(12, Math.round(Number(body.state.familySize)))
+          : null,
       sharedMealsByDate:
         body.state.sharedMealsByDate && typeof body.state.sharedMealsByDate === 'object'
           ? body.state.sharedMealsByDate
+          : {},
+      sharedDeductedSlotsByDate:
+        body.state.sharedDeductedSlotsByDate &&
+        typeof body.state.sharedDeductedSlotsByDate === 'object'
+          ? body.state.sharedDeductedSlotsByDate
           : {},
     };
     const serialized = JSON.stringify(cleanState);
