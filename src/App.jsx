@@ -2,11 +2,10 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import {
   CalendarCheck,
   Dumbbell,
-  LineChart,
   ListChecks,
   Moon,
-  SlidersHorizontal,
   Sun,
+  User,
   Utensils,
 } from 'lucide-react';
 import {
@@ -48,8 +47,7 @@ import TimerBar from './components/TimerBar';
 const TodosTab = lazy(() => import('./components/TodosTab'));
 const WorkoutsTab = lazy(() => import('./components/WorkoutsTab'));
 const NutritionTab = lazy(() => import('./components/NutritionTab'));
-const ProgressTab = lazy(() => import('./components/ProgressTab'));
-const CoachSheet = lazy(() => import('./components/CoachSheet'));
+const ProfileTab = lazy(() => import('./components/ProfileTab'));
 const GuidedSessionFlow = lazy(() => import('./components/GuidedSessionFlow'));
 const MorningCheckinFlow = lazy(() => import('./components/MorningCheckinFlow'));
 
@@ -58,7 +56,7 @@ const NAV_ITEMS = [
   { id: 'todos', label: 'المهام', icon: ListChecks },
   { id: 'workouts', label: 'التمرين', icon: Dumbbell },
   { id: 'nutrition', label: 'الأكل', icon: Utensils },
-  { id: 'progress', label: 'التقدّم', icon: LineChart },
+  { id: 'account', label: 'حسابي', icon: User },
 ];
 
 function QawamLogoMark() {
@@ -146,11 +144,10 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   stateRef.current = state;
 
   const [activeTab, setActiveTab] = useState('today');
+  const [accountSubView, setAccountSubView] = useState('hub'); // 'hub' | 'progress' | 'joints' | 'devices' | 'settings' | 'users'
   const [selectedDay, setSelectedDay] = useState(() => getSuggestedDayNumber());
   const [toast, setToast] = useState(null); // { msg, onUndo? }
 
-  const [coachSheetOpen, setCoachSheetOpen] = useState(false);
-  const [coachSection, setCoachSection] = useState('back');
   const [sessionFlow, setSessionFlow] = useState({ open: false, mode: 'workout', dayNumber: 1, phaseId: 1 });
   const [morningFlowOpen, setMorningFlowOpen] = useState(false);
   const [timerState, setTimerState] = useState({ visible: false, key: 0, sec: 60, label: 'راحة' });
@@ -503,9 +500,22 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     }
   };
 
-  const openCoachSheet = (section = 'back') => {
-    setCoachSection(section);
-    setCoachSheetOpen(true);
+  const openAccountSection = (section = 'hub') => {
+    setAccountSubView(section);
+    setActiveTab('account');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectTab = (tabId) => {
+    if (tabId === 'account' && activeTab === 'account') {
+      setAccountSubView('hub');
+    } else if (tabId === 'account') {
+      setAccountSubView('hub');
+      setActiveTab('account');
+    } else {
+      setActiveTab(tabId);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const startTimer = (sec, label) => {
@@ -518,13 +528,11 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
 
   const startWorkoutFlow = (dayNum, phaseOverride = phaseNum) => {
     setTimerState((prev) => ({ ...prev, visible: false }));
-    setCoachSheetOpen(false);
     setSessionFlow({ open: true, mode: 'workout', dayNumber: dayNum, phaseId: phaseOverride });
   };
 
   const startBackFlow = () => {
     setTimerState((prev) => ({ ...prev, visible: false }));
-    setCoachSheetOpen(false);
     setSessionFlow({ open: true, mode: 'back', dayNumber: selectedDay, phaseId: phaseNum });
   };
 
@@ -889,15 +897,6 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
               >
                 {state.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
               </button>
-
-              <button
-                type="button"
-                className="q-icon-btn"
-                onClick={() => openCoachSheet(currentUser?.role === 'admin' ? 'users' : 'back')}
-              >
-                <SlidersHorizontal size={15} />
-                <span>المفاصل والإعدادات</span>
-              </button>
             </div>
           </div>
         </header>
@@ -913,7 +912,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                   key={item.id}
                   type="button"
                   className={`q-nav-tab ${activeTab === item.id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => handleSelectTab(item.id)}
                 >
                   <Icon size={16} />
                   <span>{item.label}</span>
@@ -928,7 +927,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
 
         {/* Centered Single-Column Content */}
         <main className="q-main">
-          {/* Native Borderless Mobile Large-Title Row */}
+          {/* Native Borderless Mobile Large-Title Row (Ultra-Clean without extra gear clutter) */}
           <div className="q-mob-screen-head">
             <div className="q-mob-title-wrap">
               <span className="q-mob-screen-title">{currentTabLabel}</span>
@@ -959,14 +958,6 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                 onClick={toggleTheme}
               >
                 {state.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-              </button>
-              <button
-                type="button"
-                className="q-icon-circle"
-                aria-label="المفاصل والإعدادات"
-                onClick={() => openCoachSheet('back')}
-              >
-                <SlidersHorizontal size={16} />
               </button>
             </div>
           </div>
@@ -1002,16 +993,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
               onStartWorkoutFlow={startWorkoutFlow}
               onStartBackFlow={startBackFlow}
               onStartMorningCheckin={() => setMorningFlowOpen(true)}
-              onOpenDevices={() => openCoachSheet('devices')}
-              onNavigate={(tab) => {
-                setActiveTab(tab);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onOpenDevices={() => openAccountSection('devices')}
+              onNavigate={(tab) => handleSelectTab(tab)}
               onShowToast={showToast}
             />
           )}
 
-          <AppErrorBoundary resetKey={activeTab}>
+          <AppErrorBoundary resetKey={`${activeTab}-${accountSubView}`}>
             <Suspense fallback={<TabFallback />}>
               {activeTab === 'todos' && (
                 <TodosTab
@@ -1071,9 +1059,31 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                 />
               )}
 
-              {activeTab === 'progress' && (
-                <ProgressTab
+              {activeTab === 'account' && (
+                <ProfileTab
+                  subView={accountSubView}
+                  onChangeSubView={setAccountSubView}
                   state={effectiveState}
+                  currentUser={currentUser}
+                  household={household}
+                  syncStatus={syncStatus}
+                  previewPlanId={previewPlanId}
+                  onChangePreviewPlan={setPreviewPlanId}
+                  onHouseholdChanged={async () => {
+                    await onRefreshUser();
+                    await refreshHousehold(true);
+                  }}
+                  onMergeDeviceRecords={(records) => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => mergeHealthRecordsIntoState(prev, records));
+                  }}
+                  onReloadCloudState={(nextRawState) => {
+                    const ownPlan = getPlanById(currentUser.planId);
+                    const normalized = normalizeState(nextRawState, ownPlan.USER_PROFILE);
+                    skipNextCloudSave.current = true;
+                    setState(normalized);
+                    saveState(normalized, currentUser.id);
+                  }}
                   onAddBodyEntry={(entry) => {
                     if (guardPreviewWrite()) return;
                     setState((prev) => ({ ...prev, bodyEntries: [...prev.bodyEntries, entry] }));
@@ -1098,8 +1108,26 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                       showToast('تم حذف القياس');
                     }
                   }}
-                  onOpenSettings={() => openCoachSheet('settings')}
-                  onOpenDevices={() => openCoachSheet('devices')}
+                  onToggleTheme={toggleTheme}
+                  onToggleRamadan={() => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
+                  }}
+                  onChangeWeek={(w) => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({ ...prev, currentWeek: w }));
+                  }}
+                  onUpdateEquipment={(eq) => {
+                    if (guardPreviewWrite()) return;
+                    setState((prev) => ({ ...prev, equipment: eq }));
+                  }}
+                  onImportState={(imported) => {
+                    if (guardPreviewWrite()) return;
+                    setState(imported);
+                  }}
+                  onStartTimer={startTimer}
+                  onStartBackFlow={startBackFlow}
+                  onLogout={onLogout}
                   onShowToast={showToast}
                 />
               )}
@@ -1118,10 +1146,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                 key={item.id}
                 type="button"
                 className={`q-mob-tab ${active ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => handleSelectTab(item.id)}
               >
                 <Icon size={20} />
                 {badgeCount > 0 && (
@@ -1143,8 +1168,8 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           />
         )}
 
-        {/* Lazy-Mounted Full-Screen Overlays & Slide-Over Sheets */}
-        <AppErrorBoundary resetKey={`${sessionFlow.open}-${morningFlowOpen}-${coachSheetOpen}`}>
+        {/* Lazy-Mounted Full-Screen Session Overlays */}
+        <AppErrorBoundary resetKey={`${sessionFlow.open}-${morningFlowOpen}`}>
           <Suspense fallback={null}>
             {sessionFlow.open && (
               <GuidedSessionFlow
@@ -1174,54 +1199,6 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                     backTightness: entry.backTightness,
                   });
                 }}
-                onShowToast={showToast}
-              />
-            )}
-
-            {coachSheetOpen && (
-              <CoachSheet
-                open={coachSheetOpen}
-                initialSection={coachSection}
-                state={effectiveState}
-                currentUser={currentUser}
-                previewPlanId={previewPlanId}
-                onChangePreviewPlan={setPreviewPlanId}
-                onHouseholdChanged={async () => {
-                  await onRefreshUser();
-                  await refreshHousehold(true);
-                }}
-                onMergeDeviceRecords={(records) => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => mergeHealthRecordsIntoState(prev, records));
-                }}
-                onReloadCloudState={(nextRawState) => {
-                  const ownPlan = getPlanById(currentUser.planId);
-                  const normalized = normalizeState(nextRawState, ownPlan.USER_PROFILE);
-                  skipNextCloudSave.current = true;
-                  setState(normalized);
-                  saveState(normalized, currentUser.id);
-                }}
-                onLogout={onLogout}
-                onClose={() => setCoachSheetOpen(false)}
-                onToggleTheme={toggleTheme}
-                onToggleRamadan={() => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({ ...prev, ramadanMode: !prev.ramadanMode }));
-                }}
-                onChangeWeek={(w) => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({ ...prev, currentWeek: w }));
-                }}
-                onUpdateEquipment={(eq) => {
-                  if (guardPreviewWrite()) return;
-                  setState((prev) => ({ ...prev, equipment: eq }));
-                }}
-                onImportState={(imported) => {
-                  if (guardPreviewWrite()) return;
-                  setState(imported);
-                }}
-                onStartTimer={startTimer}
-                onStartBackFlow={startBackFlow}
                 onShowToast={showToast}
               />
             )}

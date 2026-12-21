@@ -1983,6 +1983,139 @@ a {
   padding: 12px;
 }
 
+/* ======================================================
+   Native "حسابي" (Profile & Settings Hub)
+   ====================================================== */
+.q-avatar-circle {
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border: 1.5px solid var(--emerald-border);
+  font-size: 1.35rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.q-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--hairline);
+  padding-top: 14px;
+  gap: 8px;
+}
+
+.q-profile-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  padding: 4px 2px;
+  border-radius: 12px;
+  transition: background-color 0.14s ease;
+}
+
+button.q-profile-stat:hover {
+  background: var(--subtle);
+}
+
+.q-profile-stat strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.q-hub-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.q-hub-group-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  padding-inline: 6px;
+}
+
+.q-hub-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.q-hub-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--hairline);
+  transition: background-color 0.14s ease;
+  text-align: right;
+}
+
+.q-hub-row:last-child {
+  border-bottom: none;
+}
+
+button.q-hub-row:hover {
+  background: var(--bg);
+}
+
+.q-hub-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.q-hub-icon.subtle {
+  background: var(--subtle);
+  color: var(--ink);
+}
+
+.q-hub-icon.emerald {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.q-hub-icon.danger {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.q-subpage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.q-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  transition: background-color 0.14s ease;
+}
+
+.q-back-btn:hover {
+  background: var(--subtle-hover);
+}
+
+
 
 
 
