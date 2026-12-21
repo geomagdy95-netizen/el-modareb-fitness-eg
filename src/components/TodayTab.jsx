@@ -19,8 +19,15 @@ import {
   getLatestWeightStats,
   getPhaseFromWeek,
   getSuggestedDayNumber,
+  getTodayKey,
   getWeeklyWorkoutsCount,
 } from '../utils/storage';
+import {
+  buildWorkoutDonePatch,
+  getDayWorkoutProgress,
+  isAnyWorkoutDoneToday,
+} from '../utils/workoutCompletion';
+import { getActiveTodayTask, getPendingTodosForDate } from '../utils/todayFocus';
 
 function DailyProgressRing({ done, total = 4 }) {
   const radius = 26;
@@ -88,26 +95,48 @@ export default function TodayTab({
   pendingTodosCount = 0,
   onDismissOnboarding,
   onUpdateDaily,
+  onToggleWorkoutDay,
   onGoToWorkoutDay,
   onStartWorkoutFlow,
   onStartBackFlow,
   onStartMorningCheckin,
   onOpenDevices,
+  onOpenProgress,
   onNavigate,
   onShowToast,
 }) {
   const { DAILY_COACH_TIPS, EGYPTIAN_MEALS, PHASES, USER_PROFILE, WORKOUT_DAYS } = usePlan();
   const [jointsOpen, setJointsOpen] = useState(false);
 
-  const todayLog = getDailyLog(state);
+  const todayKey = getTodayKey();
+  const todayLog = getDailyLog(state, todayKey);
   const phaseId = getPhaseFromWeek(state.currentWeek);
   const phase = PHASES.find((p) => p.id === phaseId) || PHASES[0];
   const suggestedDayNum = getSuggestedDayNumber();
   const todayWorkout =
     WORKOUT_DAYS.find((d) => d.dayNumber === suggestedDayNum) || WORKOUT_DAYS[0];
 
-  const streak = calculateStreak(state.dailyLogs);
-  const weeklyDone = getWeeklyWorkoutsCount(state.dailyLogs);
+  const workoutProgress = getDayWorkoutProgress(
+    todayWorkout,
+    phaseId,
+    state.exerciseHistory,
+    todayLog,
+    todayKey
+  );
+  const workoutDoneToday = isAnyWorkoutDoneToday(
+    WORKOUT_DAYS,
+    phaseId,
+    state.exerciseHistory,
+    todayLog,
+    todayKey
+  );
+
+  // Reflect today's effective workout completion in streak and weekly counter immediately
+  const effectiveDailyLogs = workoutDoneToday && !todayLog.workoutDone
+    ? { ...state.dailyLogs, [todayKey]: { ...todayLog, workoutDone: true } }
+    : state.dailyLogs;
+  const streak = calculateStreak(effectiveDailyLogs);
+  const weeklyDone = getWeeklyWorkoutsCount(effectiveDailyLogs);
   const weightStats = getLatestWeightStats(state.bodyEntries, USER_PROFILE.startWeightKg);
 
   const activeMealSlots = state.ramadanMode ? EGYPTIAN_MEALS.ramadan : EGYPTIAN_MEALS.normal;
@@ -126,15 +155,19 @@ export default function TodayTab({
   const stepsDone = (todayLog.steps || 0) >= phase.stepsTarget;
   const proteinDone = todayProtein >= USER_PROFILE.dailyProteinMin;
 
-  const habitsDone = [todayLog.workoutDone, proteinDone, waterDone, stepsDone].filter(Boolean).length;
+  const habitsDone = [workoutDoneToday, proteinDone, waterDone, stepsDone].filter(Boolean).length;
   const coachTip =
     DAILY_COACH_TIPS[(new Date().getDate() + state.currentWeek) % DAILY_COACH_TIPS.length];
 
   const maxJoint = Math.max(Number(todayLog.shoulderPain ?? 0), Number(todayLog.backTightness ?? 0));
   const hasRedJoint = maxJoint >= 4;
   const hasAnyJointLogged =
-    todayLog.shoulderPain !== null && todayLog.shoulderPain !== undefined ||
-    todayLog.backTightness !== null && todayLog.backTightness !== undefined;
+    (todayLog.shoulderPain !== null && todayLog.shoulderPain !== undefined) ||
+    (todayLog.backTightness !== null && todayLog.backTightness !== undefined);
+  const hasCheckedInToday =
+    hasAnyJointLogged ||
+    (state.bodyEntries || []).some((e) => e && e.id !== 'baseline' && e.date === todayKey);
+
   const jointSummary = !hasAnyJointLogged
     ? { label: 'لسه متسجّلش', dot: 'q-dot-muted' }
     : maxJoint >= 4
@@ -143,7 +176,80 @@ export default function TodayTab({
     ? { label: 'شد خفيف', dot: 'q-dot-amber' }
     : { label: 'مرتاح ✓', dot: 'q-dot-emerald' };
 
-  const totalCompletedWorkouts = Object.values(state.dailyLogs || {}).filter((l) => l?.workoutDone).length;
+  const pendingTodos = getPendingTodosForDate(state.todos, todayKey);
+
+  const activeTask = getActiveTodayTask({
+    state,
+    todayLog: { ...todayLog, workoutDone: workoutDoneToday },
+    todayWorkout,
+    phase,
+    phaseId,
+    userProfile: USER_PROFILE,
+    activeMealSlots,
+    todayProtein,
+    waterLiters,
+    waterTargetLiters,
+    workoutProgress,
+    hasCheckedInToday,
+    pendingTodos,
+    maxJoint,
+  });
+
+  const handleHeroAction = () => {
+    switch (activeTask.action) {
+      case 'back_flow':
+        onStartBackFlow();
+        break;
+      case 'workout_flow':
+        onStartWorkoutFlow(todayWorkout.dayNumber);
+        break;
+      case 'morning_checkin':
+        onStartMorningCheckin();
+        break;
+      case 'open_nutrition':
+        onNavigate('nutrition');
+        break;
+      case 'open_todos':
+        onNavigate('todos');
+        break;
+      case 'add_water':
+        onUpdateDaily({ waterMl: Math.min(5000, (todayLog.waterMl || 0) + 250) });
+        onShowToast('اتسجّلت كوباية مية (+٢٥٠ مل) ✓');
+        break;
+      case 'add_steps':
+        onUpdateDaily({ steps: (todayLog.steps || 0) + 1000 });
+        onShowToast('اتسجّل +1,000 خطوة ✓');
+        break;
+      case 'open_progress':
+        if (onOpenProgress) onOpenProgress();
+        else onNavigate('account');
+        break;
+      default:
+        onStartWorkoutFlow(todayWorkout.dayNumber);
+    }
+  };
+
+  // Dynamic 3-item quiet links that complement the active Hero CTA without duplicating it
+  const quietQuickLinks = [
+    activeTask.action !== 'workout_flow'
+      ? {
+          id: 'workout',
+          label: workoutDoneToday ? 'التمرين ✓' : 'التمرين',
+          onClick: () => onStartWorkoutFlow(todayWorkout.dayNumber),
+        }
+      : null,
+    activeTask.action !== 'morning_checkin'
+      ? { id: 'morning', label: 'تسجيل الصبح', onClick: onStartMorningCheckin }
+      : null,
+    activeTask.action !== 'back_flow'
+      ? { id: 'back', label: 'فكّ الضهر', onClick: onStartBackFlow }
+      : null,
+    { id: 'schedule', label: 'الجدول', onClick: () => onGoToWorkoutDay(todayWorkout.dayNumber) },
+  ]
+    .filter(Boolean)
+    .slice(0, 3);
+
+  const totalCompletedWorkouts = Object.values(effectiveDailyLogs || {}).filter((l) => l?.workoutDone).length;
   const hasAnySelectedMeal = Object.keys(todayLog.mealsSelected || {}).length > 0;
   const showWelcomeCard =
     !state.onboardingDismissed && totalCompletedWorkouts === 0 && !hasAnySelectedMeal;
@@ -189,14 +295,14 @@ export default function TodayTab({
         </section>
       )}
 
-      {/* Calm Primary Focus Hero — 1 Clear Goal, Quiet Secondary Links */}
+      {/* Dynamic Primary Focus Hero — Automatically Adapts to the Next Task Needed Right Now */}
       <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
           <div style={{ minWidth: 0 }}>
             <p className="q-quiet" style={{ marginBottom: 4 }}>
-              الأسبوع {state.currentWeek} · {todayWorkout.egyptDay} · {todayWorkout.durationByPhase[phaseId]}
+              {activeTask.eyebrow}
             </p>
-            <h1 className="q-page-title">{todayWorkout.title}</h1>
+            <h1 className="q-page-title">{activeTask.title}</h1>
             <p className="q-quiet" style={{ marginTop: 5 }}>
               سلسلة <strong className="num">{streak}</strong> يوم ({weeklyDone}/٧) · الوزن{' '}
               <strong className="num">{weightStats.weeklyAvg} كجم</strong>
@@ -207,26 +313,23 @@ export default function TodayTab({
 
         <button
           type="button"
-          className="q-btn q-btn-primary q-btn-full"
-          onClick={() => onStartWorkoutFlow(todayWorkout.dayNumber)}
+          className={`q-btn ${activeTask.ctaTone === 'emerald' ? 'q-btn-emerald' : 'q-btn-primary'} q-btn-full`}
+          onClick={handleHeroAction}
         >
-          <span>{todayLog.workoutDone ? 'إعادة تمرينة النهاردة' : 'ابدأ تمرينة النهاردة'}</span>
+          <span>{activeTask.ctaLabel}</span>
           <ArrowLeft size={17} />
         </button>
 
         {/* Quiet Inline Secondary Actions (Single Crisp Line on 390px) */}
         <div className="q-quiet-links" style={{ gap: '4px 8px' }}>
-          <button type="button" className="q-quiet-link" onClick={onStartMorningCheckin}>
-            تسجيل الصبح
-          </button>
-          <span className="q-quiet" aria-hidden="true">·</span>
-          <button type="button" className="q-quiet-link" onClick={onStartBackFlow}>
-            فكّ الضهر
-          </button>
-          <span className="q-quiet" aria-hidden="true">·</span>
-          <button type="button" className="q-quiet-link" onClick={() => onGoToWorkoutDay(todayWorkout.dayNumber)}>
-            الجدول
-          </button>
+          {quietQuickLinks.map((link, idx) => (
+            <React.Fragment key={link.id}>
+              {idx > 0 && <span className="q-quiet" aria-hidden="true">·</span>}
+              <button type="button" className="q-quiet-link" onClick={link.onClick}>
+                {link.label}
+              </button>
+            </React.Fragment>
+          ))}
         </div>
       </section>
 
@@ -244,12 +347,13 @@ export default function TodayTab({
               type="button"
               style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'right', flex: 1 }}
               onClick={() => {
-                const next = !todayLog.workoutDone;
-                onUpdateDaily({ workoutDone: next, workoutDay: todayWorkout.dayNumber });
-                onShowToast(next ? 'عاش يا بطل! اتسجّلت تمرينة النهاردة' : 'تم إلغاء العلامة');
+                const next = !workoutDoneToday;
+                if (onToggleWorkoutDay) onToggleWorkoutDay(todayWorkout.dayNumber, next);
+                else onUpdateDaily(buildWorkoutDonePatch(todayLog, todayWorkout.dayNumber, next));
+                onShowToast(next ? 'عاش يا بطل! اتسجّلت تمرينة النهاردة ✓' : 'تم إلغاء العلامة');
               }}
             >
-              <span className={`q-check-circle ${todayLog.workoutDone ? 'checked' : ''}`}>
+              <span className={`q-check-circle ${workoutDoneToday ? 'checked' : ''}`}>
                 <Check size={13} />
               </span>
               <div>
@@ -258,10 +362,18 @@ export default function TodayTab({
               </div>
             </button>
             <span
-              className="q-quiet"
-              style={todayLog.workoutDone ? { color: 'var(--emerald)', fontWeight: 700 } : undefined}
+              className="q-quiet num"
+              style={
+                workoutDoneToday || workoutProgress.inProgress
+                  ? { color: 'var(--emerald)', fontWeight: 700 }
+                  : undefined
+              }
             >
-              {todayLog.workoutDone ? 'تم ✓' : todayWorkout.durationByPhase[phaseId]}
+              {workoutDoneToday
+                ? 'تم ✓'
+                : workoutProgress.inProgress
+                ? `${workoutProgress.completedExercises}/${workoutProgress.totalExercises}`
+                : todayWorkout.durationByPhase[phaseId]}
             </span>
           </div>
 

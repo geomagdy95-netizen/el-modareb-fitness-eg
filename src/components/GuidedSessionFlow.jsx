@@ -16,7 +16,12 @@ import {
   X,
 } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
-import { getExerciseLastSession, shouldIncreaseWeight } from '../utils/storage';
+import { getDailyLog, getExerciseLastSession, getTodayKey, shouldIncreaseWeight } from '../utils/storage';
+import {
+  buildWorkoutDonePatch,
+  getDayWorkoutProgress,
+  isSetDone,
+} from '../utils/workoutCompletion';
 import ExerciseIllustration from './ExerciseIllustration';
 
 function playSoftChime() {
@@ -120,7 +125,7 @@ export default function GuidedSessionFlow({
   const [weight, setWeight] = useState(0);
   const [reps, setReps] = useState(10);
   const [setPain, setSetPain] = useState(0);
-  const [sessionSetsLog, setSessionSetsLog] = useState({}); // { exId: [{weight, reps, pain}] }
+  const [sessionSetsLog, setSessionSetsLog] = useState({}); // { exId: [{weight, reps, pain, done}] }
   const [totalSetsCompleted, setTotalSetsCompleted] = useState(0);
 
   // Countdown timer shared for timed drills, warm-ups, back steps, and rest screens
@@ -134,31 +139,72 @@ export default function GuidedSessionFlow({
   const timerRef = useRef(null);
   const clockRef = useRef(null);
 
-  // Reset when opened
+  // Reset or resume in-progress workout cleanly when opened
   useEffect(() => {
     if (!open) return;
     setElapsedSec(0);
     setWarmupIdx(0);
-    setExIdx(0);
-    setSetIdx(0);
     setBackIdx(0);
-    setSessionSetsLog({});
-    setTotalSetsCompleted(0);
     setInfoOpen(false);
-    setPreShoulder(1);
-    setPreBack(1);
+    const todayLog = getDailyLog(state);
+    setPreShoulder(todayLog.shoulderPain ?? 1);
+    setPreBack(todayLog.backTightness ?? 1);
 
     if (mode === 'back') {
+      setExIdx(0);
+      setSetIdx(0);
+      setSessionSetsLog({});
+      setTotalSetsCompleted(0);
       setStage('back-step');
       const firstDur = EMERGENCY_BACK_ROUTINE[0].durationSec;
       setTimerSec(firstDur);
       setTimerTotal(firstDur);
       setTimerRunning(false);
+      return;
+    }
+
+    const todayKey = getTodayKey();
+    const prog = getDayWorkoutProgress(day, phaseId, state.exerciseHistory, todayLog, todayKey);
+
+    if (prog.inProgress) {
+      // Resume from the first incomplete exercise/set without losing already completed sets
+      const hydrated = {};
+      let resumeExIdx = 0;
+      let resumeSetIdx = 0;
+      let foundResume = false;
+      let alreadyDoneSets = 0;
+
+      day.exercises.forEach((ex, idx) => {
+        const reqSets = ex.setsByPhase?.[phaseId] || 3;
+        const todayEntry = (state.exerciseHistory?.[ex.id] || []).find((e) => e.date === todayKey);
+        const saved = Array.isArray(todayEntry?.sets) ? todayEntry.sets : [];
+        const doneList = saved.filter((s) => isSetDone(s)).map((s) => ({ ...s, done: true }));
+        if (doneList.length > 0) {
+          hydrated[ex.id] = doneList;
+          alreadyDoneSets += doneList.length;
+        }
+        if (!foundResume && doneList.length < reqSets) {
+          resumeExIdx = idx;
+          resumeSetIdx = doneList.length;
+          foundResume = true;
+        }
+      });
+
+      setSessionSetsLog(hydrated);
+      setTotalSetsCompleted(alreadyDoneSets);
+      setExIdx(resumeExIdx);
+      setSetIdx(resumeSetIdx);
+      setStage('exercise');
+      setTimerRunning(false);
     } else {
+      setSessionSetsLog({});
+      setTotalSetsCompleted(0);
+      setExIdx(0);
+      setSetIdx(0);
       setStage('precheck');
       setTimerRunning(false);
     }
-  }, [open, mode, dayNumber]);
+  }, [open, mode, dayNumber, phaseId]);
 
   // Session elapsed clock
   useEffect(() => {
@@ -317,21 +363,25 @@ export default function GuidedSessionFlow({
       weight: weight > 0 ? weight : '',
       reps: currentExercise.isTimed ? currentExercise.durationSec : reps,
       pain: setPain,
+      done: true,
     };
     const prevLogged = sessionSetsLog[currentExercise.id] || [];
-    const updatedSets = [...prevLogged, entry];
+    const updatedSets = [...prevLogged];
+    const isNewSet = !updatedSets[setIdx];
+    updatedSets[setIdx] = entry;
     const nextLog = { ...sessionSetsLog, [currentExercise.id]: updatedSets };
     setSessionSetsLog(nextLog);
-    setTotalSetsCompleted((c) => c + 1);
+    if (isNewSet) setTotalSetsCompleted((c) => c + 1);
 
-    // Persist immediately to storage
-    onSaveExercise(currentExercise.id, updatedSets, phaseId);
+    // Persist immediately to storage with dayNumber so WorkoutsTab & TodayTab stay in sync
+    onSaveExercise(currentExercise.id, updatedSets, phaseId, day.dayNumber);
 
     const isLastSetOfEx = setIdx + 1 >= currentNumSets;
     const isLastEx = exIdx + 1 >= day.exercises.length;
 
     if (isLastSetOfEx && isLastEx) {
-      onUpdateDaily({ workoutDone: true, workoutDay: day.dayNumber });
+      const todayLog = getDailyLog(state);
+      onUpdateDaily(buildWorkoutDonePatch(todayLog, day.dayNumber, true));
       setStage('summary');
       playSoftChime();
       return;
@@ -350,9 +400,10 @@ export default function GuidedSessionFlow({
     // Update the pain rating on the just-completed set if changed during rest
     if (setPain > 0 && sessionSetsLog[currentExercise.id]?.length) {
       const list = [...sessionSetsLog[currentExercise.id]];
-      list[list.length - 1] = { ...list[list.length - 1], pain: setPain };
+      const targetIdx = Math.min(setIdx, list.length - 1);
+      list[targetIdx] = { ...list[targetIdx], pain: setPain, done: true };
       setSessionSetsLog((prev) => ({ ...prev, [currentExercise.id]: list }));
-      onSaveExercise(currentExercise.id, list, phaseId);
+      onSaveExercise(currentExercise.id, list, phaseId, day.dayNumber);
     }
 
     if (setIdx + 1 < currentNumSets) {
@@ -373,6 +424,7 @@ export default function GuidedSessionFlow({
       setTimerSec(dur);
       setTimerTotal(dur);
     } else {
+      onUpdateDaily({ backReleaseDone: true });
       setStage('summary');
       playSoftChime();
     }

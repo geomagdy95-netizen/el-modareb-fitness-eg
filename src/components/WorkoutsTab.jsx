@@ -20,6 +20,11 @@ import {
   getTodayKey,
   shouldIncreaseWeight,
 } from '../utils/storage';
+import {
+  buildWorkoutDonePatch,
+  getDayWorkoutProgress,
+  isSetDone,
+} from '../utils/workoutCompletion';
 import { getLibraryForPlan } from '../data/exerciseLibrary';
 import ExerciseIllustration from './ExerciseIllustration';
 import ExerciseLibraryPanel from './ExerciseLibraryPanel';
@@ -116,15 +121,17 @@ function ExerciseMinimalRow({
         weight: prev?.weight ?? '',
         reps: prev?.reps ?? (ex.isTimed ? ex.durationSec : ex.targetTopRep ? ex.targetTopRep - 2 : 10),
         pain: prev?.pain ?? 0,
-        done: Boolean(alreadyToday && prev),
+        done: Boolean(alreadyToday && isSetDone(prev)),
       };
     });
 
   const [sets, setSets] = useState(makeSets);
+  const lastSessionSig = lastSession ? JSON.stringify(lastSession) : '';
 
+  // Re-sync whenever exercise, phase, OR saved history updates (e.g. after GuidedSessionFlow finishes!)
   useEffect(() => {
     setSets(makeSets());
-  }, [ex.id, phaseId]);
+  }, [ex.id, phaseId, lastSessionSig]);
 
   const readyToProgress = shouldIncreaseWeight(lastSession, ex.targetTopRep);
   const doneCount = sets.filter((s) => s.done).length;
@@ -138,10 +145,8 @@ function ExerciseMinimalRow({
     const nextSets = sets.map((row, i) => (i === idx ? { ...row, done: !row.done } : row));
     setSets(nextSets);
 
-    const checkedSets = nextSets.filter((s) => s.done);
-    if (checkedSets.length > 0) {
-      onSaveExercise(ex.id, nextSets);
-    }
+    // Always persist so both checking AND unchecking the final set stay in sync
+    onSaveExercise(ex.id, nextSets);
 
     if (!sets[idx].done && (ex.restSec > 0 || ex.isTimed)) {
       const duration = ex.restSec > 0 ? ex.restSec : 45;
@@ -421,6 +426,7 @@ export default function WorkoutsTab({
   selectedDay,
   onSelectDay,
   onUpdateDaily,
+  onToggleWorkoutDay,
   onSaveExercise,
   onChangeWeek,
   onStartTimer,
@@ -489,94 +495,113 @@ export default function WorkoutsTab({
         <>
       {/* Clean 7-Day Strip */}
       <div className="q-day-strip" role="tablist" aria-label="أيام الأسبوع">
-        {WORKOUT_DAYS.map((d) => (
-          <button
-            key={d.dayNumber}
-            type="button"
-            role="tab"
-            aria-selected={d.dayNumber === selectedDay}
-            className={`q-day-btn ${d.dayNumber === selectedDay ? 'active' : ''}`}
-            onClick={() => onSelectDay(d.dayNumber)}
-          >
-            <span className="q-day-num">{d.dayNumber}</span>
-            <span className="q-day-label">{d.egyptDay}</span>
-          </button>
-        ))}
+        {WORKOUT_DAYS.map((d) => {
+          const dProg = getDayWorkoutProgress(d, viewPhase, state.exerciseHistory, todayLog);
+          return (
+            <button
+              key={d.dayNumber}
+              type="button"
+              role="tab"
+              aria-selected={d.dayNumber === selectedDay}
+              className={`q-day-btn ${d.dayNumber === selectedDay ? 'active' : ''}`}
+              onClick={() => onSelectDay(d.dayNumber)}
+            >
+              <span className="q-day-num" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                {dProg.isCompleted ? <Check size={12} color={d.dayNumber === selectedDay ? 'currentColor' : 'var(--emerald)'} /> : d.dayNumber}
+              </span>
+              <span className="q-day-label">{d.egyptDay}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Focused Session Hero — Phase Switcher tucked cleanly into on-demand eyebrow chip */}
-      <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`q-action-chip ${phasePickerOpen ? 'active' : ''}`}
-            aria-expanded={phasePickerOpen}
-            onClick={() => setPhasePickerOpen((v) => !v)}
-          >
-            <span>م{currentPhaseObj.id} · {currentPhaseObj.shortName}</span>
-            {phasePickerOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          </button>
-          <span className="q-quiet num">
-            {day.durationByPhase[viewPhase]} · {day.intensity}
-          </span>
-        </div>
-
-        {/* Low-frequency Phase Switcher — Revealed Only When Tapped */}
-        {phasePickerOpen && (
-          <div className="q-segmented">
-            {PHASES.map((p) => (
+      {(() => {
+        const dayProgress = getDayWorkoutProgress(day, viewPhase, state.exerciseHistory, todayLog);
+        return (
+          <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <button
-                key={p.id}
                 type="button"
-                className={`q-seg-btn ${viewPhase === p.id ? 'active' : ''}`}
+                className={`q-action-chip ${phasePickerOpen ? 'active' : ''}`}
+                aria-expanded={phasePickerOpen}
+                onClick={() => setPhasePickerOpen((v) => !v)}
+              >
+                <span>م{currentPhaseObj.id} · {currentPhaseObj.shortName}</span>
+                {phasePickerOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+              <span className="q-quiet num">
+                {dayProgress.isCompleted
+                  ? `مكتمل ✓ · ${day.durationByPhase[viewPhase]}`
+                  : dayProgress.completedExercises > 0
+                  ? `${dayProgress.completedExercises}/${dayProgress.totalExercises} تمارين · ${day.durationByPhase[viewPhase]}`
+                  : `${day.durationByPhase[viewPhase]} · ${day.intensity}`}
+              </span>
+            </div>
+
+            {/* Low-frequency Phase Switcher — Revealed Only When Tapped */}
+            {phasePickerOpen && (
+              <div className="q-segmented">
+                {PHASES.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`q-seg-btn ${viewPhase === p.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setViewPhase(p.id);
+                      if (p.id !== autoPhase) onChangeWeek(p.startWeek);
+                      setPhasePickerOpen(false);
+                    }}
+                  >
+                    م{p.id} · {p.shortName}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
+                <h1 className="q-page-title">{day.title}</h1>
+                <p className="q-quiet" style={{ lineHeight: 1.55, marginTop: 4 }}>
+                  {day.coachIntro}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className={`q-btn q-btn-sm ${
+                  dayProgress.isCompleted ? 'q-btn-emerald' : 'q-btn-subtle'
+                }`}
+                style={{ flexShrink: 0 }}
                 onClick={() => {
-                  setViewPhase(p.id);
-                  if (p.id !== autoPhase) onChangeWeek(p.startWeek);
-                  setPhasePickerOpen(false);
+                  const mark = !dayProgress.isCompleted;
+                  if (onToggleWorkoutDay) onToggleWorkoutDay(day.dayNumber, mark);
+                  else onUpdateDaily(buildWorkoutDonePatch(todayLog, day.dayNumber, mark));
+                  onShowToast(mark ? `عاش! خلّصت يوم ${day.dayNumber} ✓` : 'تم إلغاء علامة الإتمام');
                 }}
               >
-                م{p.id} · {p.shortName}
+                <Check size={15} />
+                {dayProgress.isCompleted ? 'خلصت ✓' : 'تم'}
               </button>
-            ))}
-          </div>
-        )}
+            </div>
 
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ minWidth: 0 }}>
-            <h1 className="q-page-title">{day.title}</h1>
-            <p className="q-quiet" style={{ lineHeight: 1.55, marginTop: 4 }}>
-              {day.coachIntro}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className={`q-btn q-btn-sm ${
-              todayLog.workoutDone && todayLog.workoutDay === day.dayNumber
-                ? 'q-btn-emerald'
-                : 'q-btn-subtle'
-            }`}
-            style={{ flexShrink: 0 }}
-            onClick={() => {
-              const mark = !(todayLog.workoutDone && todayLog.workoutDay === day.dayNumber);
-              onUpdateDaily({ workoutDone: mark, workoutDay: day.dayNumber });
-              onShowToast(mark ? `عاش! خلّصت يوم ${day.dayNumber}` : 'تم إلغاء علامة الإتمام');
-            }}
-          >
-            <Check size={15} />
-            {todayLog.workoutDone && todayLog.workoutDay === day.dayNumber ? 'خلصت ✓' : 'تم'}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="q-btn q-btn-primary q-btn-full"
-          onClick={() => onStartWorkoutFlow(day.dayNumber, viewPhase)}
-        >
-          <Play size={16} />
-          <span>ابدأ الجلسة خطوة بخطوة ({day.durationByPhase[viewPhase]})</span>
-        </button>
-      </section>
+            <button
+              type="button"
+              className="q-btn q-btn-primary q-btn-full"
+              onClick={() => onStartWorkoutFlow(day.dayNumber, viewPhase)}
+            >
+              <Play size={16} />
+              <span>
+                {dayProgress.isCompleted
+                  ? `إعادة الجلسة (${day.durationByPhase[viewPhase]})`
+                  : dayProgress.inProgress
+                  ? `كمّل الجلسة (${dayProgress.completedExercises}/${dayProgress.totalExercises})`
+                  : `ابدأ الجلسة خطوة بخطوة (${day.durationByPhase[viewPhase]})`}
+              </span>
+            </button>
+          </section>
+        );
+      })()}
 
       {/* Collapsible Warm-Up Disclosure Bar */}
       {day.needsWarmup && (
@@ -694,7 +719,7 @@ export default function WorkoutsTab({
             isOpen={openExerciseId === ex.id}
             onToggleOpen={() => setOpenExerciseId((prev) => (prev === ex.id ? null : ex.id))}
             lastSession={getExerciseLastSession(state.exerciseHistory, ex.id)}
-            onSaveExercise={(id, sets) => onSaveExercise(id, sets, viewPhase)}
+            onSaveExercise={(id, sets) => onSaveExercise(id, sets, viewPhase, day.dayNumber)}
             onStartTimer={onStartTimer}
             hasNext={idx < day.exercises.length - 1}
             onNextExercise={() => {

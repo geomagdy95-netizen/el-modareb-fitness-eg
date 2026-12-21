@@ -39,6 +39,11 @@ import {
 import { getPlanById, PlanProvider } from './data/plansRegistry';
 import { getScaledRecipeStockUsage } from './data/pantryCatalog';
 import { mergeHealthRecordsIntoState } from './utils/deviceSync';
+import {
+  buildWorkoutDonePatch,
+  getDayWorkoutProgress,
+  isSetDone,
+} from './utils/workoutCompletion';
 import AuthGate from './components/AuthGate';
 import TodayTab from './components/TodayTab';
 import TimerBar from './components/TimerBar';
@@ -155,6 +160,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
 
   const syncTimerRef = useRef(null);
   const skipNextCloudSave = useRef(true);
+  const localMutatedRef = useRef(false);
 
   const showToast = useCallback((msg, onUndo = null) => {
     setToast(msg ? { msg, onUndo } : null);
@@ -207,9 +213,10 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     [currentUser.id]
   );
 
-  // Load personal cloud state from Cloudflare D1 on login (offline-safe: push dirty local edits first!)
+  // Load personal cloud state from Cloudflare D1 on login (offline-safe: never overwrite local edits!)
   useEffect(() => {
     let active = true;
+    localMutatedRef.current = false;
     const ownPlan = getPlanById(currentUser.planId);
     const localInitial = loadState(currentUser.id, ownPlan.USER_PROFILE);
     skipNextCloudSave.current = true;
@@ -217,13 +224,18 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
 
     const bootstrap = async () => {
       try {
-        if (isCloudDirty(currentUser.id)) {
-          await pushLocalStateToCloud(localInitial);
+        if (isCloudDirty(currentUser.id) || localMutatedRef.current) {
+          await pushLocalStateToCloud(stateRef.current);
           if (active) setCloudReady(true);
           return;
         }
         const res = await fetchCloudState();
         if (!active) return;
+        // Re-check in case user tapped anything while fetchCloudState was in-flight
+        if (localMutatedRef.current || isCloudDirty(currentUser.id)) {
+          await pushLocalStateToCloud(stateRef.current);
+          return;
+        }
         if (res.ok && res.data?.state) {
           const normalized = normalizeState(res.data.state, ownPlan.USER_PROFILE);
           skipNextCloudSave.current = true;
@@ -231,7 +243,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
           saveState(normalized, currentUser.id);
           setSyncStatus('synced');
         } else if (res.ok && res.data?.state === null) {
-          await pushLocalStateToCloud(localInitial);
+          await pushLocalStateToCloud(stateRef.current);
         }
       } catch {
         if (active) setSyncStatus('offline');
@@ -369,23 +381,44 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
   // Persist personal state locally + debounced offline-safe sync to Cloudflare D1
   useEffect(() => {
     saveState(state, currentUser.id);
-    if (!cloudReady) return;
     if (skipNextCloudSave.current) {
       skipNextCloudSave.current = false;
       return;
     }
+    localMutatedRef.current = true;
     markCloudDirty(currentUser.id, true);
+    if (!cloudReady) return;
     setSyncStatus('saving');
     clearTimeout(syncTimerRef.current);
     syncTimerRef.current = setTimeout(() => {
       syncTimerRef.current = null;
       pushLocalStateToCloud(state);
-    }, 900);
+    }, 650);
     return () => {
       clearTimeout(syncTimerRef.current);
       syncTimerRef.current = null;
     };
   }, [state, currentUser.id, cloudReady, pushLocalStateToCloud]);
+
+  // Flush any dirty personal state with keepalive when user leaves/closes the PWA tab
+  useEffect(() => {
+    const onPageHide = () => {
+      if (!isCloudDirty(currentUser.id)) return;
+      try {
+        fetch('/api/state', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state: stateRef.current }),
+        }).catch(() => {});
+      } catch {
+        // localStorage already has the latest snapshot + dirty flag for next load
+      }
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [currentUser.id]);
 
   // Conflict-free granular PATCH accumulator persisted to localStorage Outbox (safe in offline supermarkets!)
   const queueHouseholdPatch = useCallback(
@@ -822,27 +855,119 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     );
   };
 
-  const handleSaveExercise = (exerciseId, sets, phaseId) => {
+  const handleSaveExercise = (exerciseId, sets, phaseId, dayNumber = null) => {
     if (guardPreviewWrite()) return;
     const todayKey = getTodayKey();
+    const normalizedSets = (sets || []).map((s) => ({
+      weight: s.weight === '' ? '' : Number(s.weight),
+      reps: Number(s.reps) || 0,
+      pain: Number(s.pain) || 0,
+      done: s.done !== false,
+    }));
+    const hasAnyDone = normalizedSets.some((s) => isSetDone(s));
+    const targetDay =
+      (dayNumber
+        ? plan.WORKOUT_DAYS.find((d) => d.dayNumber === dayNumber)
+        : plan.WORKOUT_DAYS.find((d) => d.exercises.some((ex) => ex.id === exerciseId))) || null;
+
+    // Predict whether this action transitions the day to 100% done for user feedback toast
+    let willAutoCompleteTitle = null;
+    if (targetDay && hasAnyDone) {
+      const snap = stateRef.current;
+      const snapLog = getDailyLog(snap, todayKey);
+      const snapList = (snap.exerciseHistory?.[exerciseId] || []).filter((i) => i.date !== todayKey);
+      const predictedHistory = {
+        ...(snap.exerciseHistory || {}),
+        [exerciseId]: [...snapList, { date: todayKey, week: snap.currentWeek, phase: phaseId, sets: normalizedSets }],
+      };
+      const predicted = getDayWorkoutProgress(targetDay, phaseId, predictedHistory, snapLog, todayKey);
+      if (predicted.allExercisesDone && !predicted.isMarkedDone) {
+        willAutoCompleteTitle = targetDay.title;
+      }
+    }
+
     setState((prev) => {
       const existingList = prev.exerciseHistory[exerciseId] || [];
       const filtered = existingList.filter((item) => item.date !== todayKey);
-      const entry = {
-        date: todayKey,
-        week: prev.currentWeek,
-        phase: phaseId,
-        sets: sets.map((s) => ({
-          weight: s.weight === '' ? '' : Number(s.weight),
-          reps: Number(s.reps) || 0,
-          pain: Number(s.pain) || 0,
-        })),
+      const nextExerciseHistory = {
+        ...prev.exerciseHistory,
+        [exerciseId]: hasAnyDone
+          ? [
+              ...filtered,
+              {
+                date: todayKey,
+                week: prev.currentWeek,
+                phase: phaseId,
+                sets: normalizedSets,
+              },
+            ]
+          : filtered,
       };
+
+      let nextDailyLogs = prev.dailyLogs;
+      if (targetDay) {
+        const currentLog = getDailyLog(prev, todayKey);
+        const progress = getDayWorkoutProgress(
+          targetDay,
+          phaseId,
+          nextExerciseHistory,
+          currentLog,
+          todayKey
+        );
+        if (progress.allExercisesDone && !progress.isMarkedDone) {
+          const patch = buildWorkoutDonePatch(currentLog, targetDay.dayNumber, true);
+          nextDailyLogs = {
+            ...prev.dailyLogs,
+            [todayKey]: { ...currentLog, ...patch },
+          };
+        }
+      }
+
       return {
         ...prev,
-        exerciseHistory: {
-          ...prev.exerciseHistory,
-          [exerciseId]: [...filtered, entry],
+        exerciseHistory: nextExerciseHistory,
+        dailyLogs: nextDailyLogs,
+      };
+    });
+
+    if (willAutoCompleteTitle) {
+      showToast(`عاش يا بطل! خلّصت تمرينة اليوم (${willAutoCompleteTitle}) ✓`);
+    }
+  };
+
+  const handleToggleWorkoutDay = (dayNumber, markDone) => {
+    if (guardPreviewWrite()) return;
+    const todayKey = getTodayKey();
+    const targetDay = plan.WORKOUT_DAYS.find((d) => d.dayNumber === Number(dayNumber)) || null;
+    setState((prev) => {
+      const currentLog = getDailyLog(prev, todayKey);
+      const patch = buildWorkoutDonePatch(currentLog, dayNumber, markDone);
+      let nextExerciseHistory = prev.exerciseHistory;
+
+      // When explicitly unmarking a completed day, mark today's sets as undone (preserving weights/reps)
+      // so WorkoutsTab exercise rows and TodayTab stay 100% consistent
+      if (!markDone && targetDay) {
+        nextExerciseHistory = { ...prev.exerciseHistory };
+        targetDay.exercises.forEach((ex) => {
+          const list = nextExerciseHistory[ex.id];
+          if (!Array.isArray(list)) return;
+          nextExerciseHistory[ex.id] = list.map((item) =>
+            item && item.date === todayKey
+              ? {
+                  ...item,
+                  sets: (item.sets || []).map((s) => ({ ...s, done: false })),
+                }
+              : item
+          );
+        });
+      }
+
+      return {
+        ...prev,
+        exerciseHistory: nextExerciseHistory,
+        dailyLogs: {
+          ...prev.dailyLogs,
+          [todayKey]: { ...currentLog, ...patch },
         },
       };
     });
@@ -989,11 +1114,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                 setState((prev) => ({ ...prev, onboardingDismissed: true }));
               }}
               onUpdateDaily={handleUpdateDaily}
+              onToggleWorkoutDay={handleToggleWorkoutDay}
               onGoToWorkoutDay={handleGoToWorkoutDay}
               onStartWorkoutFlow={startWorkoutFlow}
               onStartBackFlow={startBackFlow}
               onStartMorningCheckin={() => setMorningFlowOpen(true)}
               onOpenDevices={() => openAccountSection('devices')}
+              onOpenProgress={() => openAccountSection('progress')}
               onNavigate={(tab) => handleSelectTab(tab)}
               onShowToast={showToast}
             />
@@ -1021,6 +1148,7 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                   selectedDay={selectedDay}
                   onSelectDay={setSelectedDay}
                   onUpdateDaily={handleUpdateDaily}
+                  onToggleWorkoutDay={handleToggleWorkoutDay}
                   onSaveExercise={handleSaveExercise}
                   onChangeWeek={(w) => {
                     if (guardPreviewWrite()) return;

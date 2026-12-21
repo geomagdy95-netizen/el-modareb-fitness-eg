@@ -24,6 +24,12 @@ import {
   normalizeState,
   shouldIncreaseWeight,
 } from '../src/utils/storage.js';
+import {
+  buildWorkoutDonePatch,
+  getDayWorkoutProgress,
+  isAnyWorkoutDoneToday,
+} from '../src/utils/workoutCompletion.js';
+import { getActiveTodayTask, getPendingTodosForDate } from '../src/utils/todayFocus.js';
 
 test('scaleArabicAmountText scales ingredient quantities while preserving % and ° values', () => {
   const scaled = scaleArabicAmountText('200 جم لحمة مفرومة 10% دهن في فرن 190°', 2);
@@ -143,3 +149,136 @@ test('Storage helpers prune 90+ day completed todos, count pending accurately, a
     false
   );
 });
+
+test('Workout completion tracks partial sets, auto-completion, and multi-day toggle cleanly', () => {
+  const sampleDay = {
+    dayNumber: 2,
+    title: 'سحب الظهر',
+    exercises: [
+      { id: 'ex1', setsByPhase: { 1: 2 } },
+      { id: 'ex2', setsByPhase: { 1: 2 } },
+    ],
+  };
+
+  // Partial progress: 1 of 2 sets done on ex1 -> inProgress = true, isCompleted = false
+  const partialHistory = {
+    ex1: [{ date: '2026-12-21', sets: [{ reps: 10, done: true }, { reps: 10, done: false }] }],
+  };
+  const p1 = getDayWorkoutProgress(sampleDay, 1, partialHistory, { workoutDone: false }, '2026-12-21');
+  assert.equal(p1.completedSets, 1);
+  assert.equal(p1.completedExercises, 0);
+  assert.equal(p1.inProgress, true);
+  assert.equal(p1.isCompleted, false);
+
+  // Full completion via exercise checkboxes alone -> allExercisesDone & isCompleted = true
+  const fullHistory = {
+    ex1: [{ date: '2026-12-21', sets: [{ reps: 10, done: true }, { reps: 10, done: true }] }],
+    ex2: [{ date: '2026-12-21', sets: [{ reps: 12, done: true }, { reps: 12, done: true }] }],
+  };
+  const p2 = getDayWorkoutProgress(sampleDay, 1, fullHistory, { workoutDone: false }, '2026-12-21');
+  assert.equal(p2.allExercisesDone, true);
+  assert.equal(p2.isCompleted, true);
+  assert.equal(isAnyWorkoutDoneToday([sampleDay], 1, fullHistory, { workoutDone: false }, '2026-12-21'), true);
+
+  // Toggling day 2 done then undone updates workoutDoneDays cleanly
+  const marked = buildWorkoutDonePatch({ workoutDone: false }, 2, true);
+  assert.equal(marked.workoutDone, true);
+  assert.deepEqual(marked.workoutDoneDays, [2]);
+  const unmarked = buildWorkoutDonePatch(marked, 2, false);
+  assert.equal(unmarked.workoutDone, false);
+  assert.deepEqual(unmarked.workoutDoneDays, []);
+});
+
+test('getActiveTodayTask dynamically adapts hero focus based on time, safety, workout, and todos', () => {
+  const baseArgs = {
+    state: { currentWeek: 1, ramadanMode: false },
+    todayLog: { workoutDone: false, mealsSelected: {}, waterMl: 0, steps: 0 },
+    todayWorkout: { dayNumber: 2, egyptDay: 'الإثنين', title: 'سحب الظهر', durationByPhase: { 1: '٢٠ دقيقة' } },
+    phase: { stepsTarget: 6000 },
+    phaseId: 1,
+    userProfile: { planId: 'male_main', dailyProteinMin: 160, dailyWaterLiters: 3 },
+    activeMealSlots: [
+      { slotId: 'breakfast', title: 'الفطار' },
+      { slotId: 'lunch', title: 'الغداء' },
+      { slotId: 'dinner', title: 'العشاء' },
+    ],
+    todayProtein: 0,
+    waterLiters: 0,
+    waterTargetLiters: 3,
+    workoutProgress: { isCompleted: false, inProgress: false, completedExercises: 0, totalExercises: 5 },
+    hasCheckedInToday: false,
+    pendingTodos: [],
+    maxJoint: 1,
+  };
+
+  // 1. Red joint pain overrides everything until back release is done
+  const red = getActiveTodayTask({ ...baseArgs, hour: 9, maxJoint: 5 });
+  assert.equal(red.id, 'back_release');
+
+  // 2. Early morning before check-in -> morning_checkin
+  const morning = getActiveTodayTask({ ...baseArgs, hour: 8 });
+  assert.equal(morning.id, 'morning_checkin');
+
+  // 3. After morning check-in at 9 AM with no breakfast -> meal_breakfast
+  const bf = getActiveTodayTask({ ...baseArgs, hour: 9, hasCheckedInToday: true });
+  assert.equal(bf.id, 'meal_breakfast');
+
+  // 4. Mid-workout always stays focused on resuming workout
+  const resume = getActiveTodayTask({
+    ...baseArgs,
+    hour: 9,
+    hasCheckedInToday: true,
+    workoutProgress: { isCompleted: false, inProgress: true, completedExercises: 2, totalExercises: 5 },
+  });
+  assert.equal(resume.id, 'workout_resume');
+
+  // 5. After breakfast at 10 AM -> workout
+  const workout = getActiveTodayTask({
+    ...baseArgs,
+    hour: 10,
+    hasCheckedInToday: true,
+    todayLog: { ...baseArgs.todayLog, mealsSelected: { breakfast: 'bf_ful_eggs' } },
+  });
+  assert.equal(workout.id, 'workout');
+
+  // 6. After workout + meals done -> water uses natural Egyptian Arabic singular for 12+
+  const waterTask = getActiveTodayTask({
+    ...baseArgs,
+    hour: 18,
+    hasCheckedInToday: true,
+    todayLog: { ...baseArgs.todayLog, workoutDone: true, mealsSelected: { breakfast: 'a', lunch: 'b' } },
+    workoutProgress: { isCompleted: true, inProgress: false, completedExercises: 5, totalExercises: 5 },
+  });
+  assert.equal(waterTask.id, 'water');
+  assert.ok(waterTask.title.includes('12 كوباية'), `Expected natural Arabic "12 كوباية", got "${waterTask.title}"`);
+
+  // 7. After workout done -> urgent high-priority personal todo surfaces first
+  const urgentTodos = getPendingTodosForDate(
+    [{ id: 't1', title: 'تحليل فيتامين د', date: '2026-12-21', priority: 'high', completed: false }],
+    '2026-12-21'
+  );
+  const afterWorkout = getActiveTodayTask({
+    ...baseArgs,
+    hour: 18,
+    hasCheckedInToday: true,
+    todayLog: { ...baseArgs.todayLog, workoutDone: true },
+    workoutProgress: { isCompleted: true, inProgress: false, completedExercises: 5, totalExercises: 5 },
+    pendingTodos: urgentTodos,
+  });
+  assert.equal(afterWorkout.id, 'todo_urgent');
+  assert.equal(afterWorkout.title, 'تحليل فيتامين د');
+
+  // 8. Everything done -> all_done victory card
+  const allDone = getActiveTodayTask({
+    ...baseArgs,
+    hour: 19,
+    hasCheckedInToday: true,
+    todayLog: { workoutDone: true, mealsSelected: { breakfast: 'a', lunch: 'b', dinner: 'c' }, waterMl: 3500, steps: 7000 },
+    todayProtein: 170,
+    waterLiters: 3.5,
+    workoutProgress: { isCompleted: true, inProgress: false, completedExercises: 5, totalExercises: 5 },
+    pendingTodos: [],
+  });
+  assert.equal(allDone.id, 'all_done');
+});
+
