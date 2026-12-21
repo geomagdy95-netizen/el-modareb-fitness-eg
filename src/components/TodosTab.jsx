@@ -3,6 +3,7 @@ import {
   CalendarArrowUp,
   Check,
   Clock,
+  MoreHorizontal,
   Pencil,
   Plus,
   Repeat,
@@ -141,9 +142,10 @@ export default function TodosTab({ state, onChangeTodos, onShowToast }) {
   const [period, setPeriod] = useState('any');
   const [repeatDaily, setRepeatDaily] = useState(false);
 
-  // Inline edit state
+  // Inline edit & contextual row menu state
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
+  const [openMenuId, setOpenMenuId] = useState(null);
 
   const selectedDayMeta = weekDays.find((d) => d.key === selectedDateKey) || weekDays[1];
 
@@ -232,12 +234,14 @@ export default function TodosTab({ state, onChangeTodos, onShowToast }) {
   };
 
   const handleDeleteTodo = (id) => {
+    const prevTodos = todos;
     onChangeTodos(todos.filter((t) => t.id !== id));
     if (editingId === id) {
       setEditingId(null);
       setEditDraft(null);
     }
-    onShowToast('تم حذف المهمة');
+    setOpenMenuId(null);
+    onShowToast('تم حذف المهمة', () => onChangeTodos(prevTodos));
   };
 
   const handleMoveToTomorrow = (todo) => {
@@ -361,39 +365,41 @@ export default function TodosTab({ state, onChangeTodos, onShowToast }) {
           <TodoProgressRing done={doneCount} total={totalCount} />
         </div>
 
-        {/* Filter Chips */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`q-pill ${filter === 'all' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-            onClick={() => setFilter('all')}
-          >
-            الكل ({totalCount})
-          </button>
-          <button
-            type="button"
-            className={`q-pill ${filter === 'pending' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-            onClick={() => setFilter('pending')}
-          >
-            باقي ({pendingCount})
-          </button>
-          <button
-            type="button"
-            className={`q-pill ${filter === 'done' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-            onClick={() => setFilter('done')}
-          >
-            خلصت ({doneCount})
-          </button>
-          {dailyRepeatCount > 0 && (
+        {/* Smart Filter Chips — Shown Only When List Has Multiple Items or Repeats */}
+        {(totalCount > 3 || dailyRepeatCount > 0 || filter !== 'all') && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`q-pill ${filter === 'daily' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-              onClick={() => setFilter('daily')}
+              className={`q-pill ${filter === 'all' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+              onClick={() => setFilter('all')}
             >
-              يومية ({dailyRepeatCount})
+              الكل ({totalCount})
             </button>
-          )}
-        </div>
+            <button
+              type="button"
+              className={`q-pill ${filter === 'pending' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+              onClick={() => setFilter('pending')}
+            >
+              باقي ({pendingCount})
+            </button>
+            <button
+              type="button"
+              className={`q-pill ${filter === 'done' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+              onClick={() => setFilter('done')}
+            >
+              خلصت ({doneCount})
+            </button>
+            {dailyRepeatCount > 0 && (
+              <button
+                type="button"
+                className={`q-pill ${filter === 'daily' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+                onClick={() => setFilter('daily')}
+              >
+                يومية ({dailyRepeatCount})
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Carry-over Banner for Unfinished Tasks from Previous Days */}
@@ -649,83 +655,105 @@ export default function TodosTab({ state, onChangeTodos, onShowToast }) {
                 );
               }
 
-              return (
-                <div key={todo.id} className="q-list-row" style={{ alignItems: 'flex-start', gap: 10 }}>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTodo(todo)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 11,
-                      textAlign: 'right',
-                      flex: 1,
-                      minWidth: 0,
-                    }}
-                  >
-                    <span
-                      className={`q-check-circle ${done ? 'checked' : ''}`}
-                      style={{ marginTop: 2, flexShrink: 0 }}
-                    >
-                      <Check size={13} />
-                    </span>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div className={`q-todo-title ${done ? 'done' : ''}`}>{todo.title}</div>
-                      <div className="q-todo-meta">
-                        {todo.priority && todo.priority !== 'normal' && (
-                          <span className={`q-pill ${priorityMeta.pillClass}`} style={{ padding: '1px 7px', fontSize: '0.68rem' }}>
-                            {priorityMeta.label}
-                          </span>
-                        )}
-                        <span className="q-quiet" style={{ fontSize: '0.73rem' }}>
-                          {categoryMeta.label}
-                        </span>
-                        {todo.period && todo.period !== 'any' && (
-                          <span className="q-quiet" style={{ fontSize: '0.73rem', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                            <Clock size={11} /> {periodMeta.label}
-                          </span>
-                        )}
-                        {todo.repeatDaily && (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--emerald)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                            <Repeat size={11} /> يومياً
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </button>
+              const menuOpen = openMenuId === todo.id;
 
-                  {/* Compact Row Actions */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                    {!done && !todo.repeatDaily && (
-                      <button
-                        type="button"
-                        className="q-todo-action-btn"
-                        title="ترحيل لبكرة"
-                        aria-label="ترحيل المهمة لبكرة"
-                        onClick={() => handleMoveToTomorrow(todo)}
+              return (
+                <div
+                  key={todo.id}
+                  className="q-list-row"
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTodo(todo)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 11,
+                        textAlign: 'right',
+                        flex: 1,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        className={`q-check-circle ${done ? 'checked' : ''}`}
+                        style={{ marginTop: 2, flexShrink: 0 }}
                       >
-                        <CalendarArrowUp size={15} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="q-todo-action-btn"
-                      title="تعديل"
-                      aria-label="تعديل المهمة"
-                      onClick={() => startEdit(todo)}
-                    >
-                      <Pencil size={14} />
+                        <Check size={13} />
+                      </span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className={`q-todo-title ${done ? 'done' : ''}`}>{todo.title}</div>
+                        <div className="q-todo-meta">
+                          {todo.priority && todo.priority !== 'normal' && (
+                            <span className={`q-pill ${priorityMeta.pillClass}`} style={{ padding: '1px 7px', fontSize: '0.68rem' }}>
+                              {priorityMeta.label}
+                            </span>
+                          )}
+                          <span className="q-quiet" style={{ fontSize: '0.73rem' }}>
+                            {categoryMeta.label}
+                          </span>
+                          {todo.period && todo.period !== 'any' && (
+                            <span className="q-quiet" style={{ fontSize: '0.73rem', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              <Clock size={11} /> {periodMeta.label}
+                            </span>
+                          )}
+                          {todo.repeatDaily && (
+                            <span style={{ fontSize: '0.72rem', color: 'var(--emerald)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              <Repeat size={11} /> يومياً
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </button>
+
+                    {/* Single Calm Overflow Trigger (⋯) */}
                     <button
                       type="button"
-                      className="q-todo-action-btn danger"
-                      title="حذف"
-                      aria-label="حذف المهمة"
-                      onClick={() => handleDeleteTodo(todo.id)}
+                      className={`q-todo-action-btn ${menuOpen ? 'q-todo-opt-active' : ''}`}
+                      aria-label={`خيارات ${todo.title}`}
+                      aria-expanded={menuOpen}
+                      onClick={() => setOpenMenuId((cur) => (cur === todo.id ? null : todo.id))}
                     >
-                      <Trash2 size={14} />
+                      <MoreHorizontal size={16} />
                     </button>
                   </div>
+
+                  {/* Contextual Action Strip (Revealed Only When Needed) */}
+                  {menuOpen && (
+                    <div className="q-row-actions-bar">
+                      {!done && !todo.repeatDaily && (
+                        <button
+                          type="button"
+                          className="q-btn q-btn-subtle q-btn-sm"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            handleMoveToTomorrow(todo);
+                          }}
+                        >
+                          <CalendarArrowUp size={13} /> لبكرة
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="q-btn q-btn-subtle q-btn-sm"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          startEdit(todo);
+                        }}
+                      >
+                        <Pencil size={13} /> تعديل
+                      </button>
+                      <button
+                        type="button"
+                        className="q-btn q-btn-ghost q-btn-sm"
+                        style={{ color: 'var(--red)' }}
+                        onClick={() => handleDeleteTodo(todo.id)}
+                      >
+                        <Trash2 size={13} /> حذف
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}

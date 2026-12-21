@@ -426,10 +426,12 @@ export default function ShoppingPantryPanel({
     }
   };
 
+  const [autoFillOpen, setAutoFillOpen] = useState(false);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Top Switcher & Flexible Auto-Calculate Card */}
-      <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Clean Compact Switcher + On-Demand Auto-Fill Trigger */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="q-segmented">
           <button
             type="button"
@@ -447,42 +449,62 @@ export default function ShoppingPantryPanel({
           </button>
         </div>
 
-        {/* Flexible Auto-Fill Range + Trigger */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <span className="q-quiet" style={{ fontSize: '0.76rem' }}>
-              حساب نواقص الوجبات تلقائياً:
-            </span>
-            <div style={{ display: 'flex', gap: 5 }}>
-              <button
-                type="button"
-                className={`q-pill ${autoRange === '2days' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-                onClick={() => setAutoRange('2days')}
-              >
-                النهاردة وبكرة
-              </button>
-              <button
-                type="button"
-                className={`q-pill ${autoRange === 'week' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-                onClick={() => setAutoRange('week')}
-              >
-                الأسبوع كله
-              </button>
-            </div>
-          </div>
-
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingInline: 2 }}>
           <button
             type="button"
-            className="q-btn q-btn-subtle q-btn-sm q-btn-full"
-            onClick={handleAutoFillFromMeals}
+            className={`q-action-chip ${autoFillOpen ? 'active' : ''}`}
+            aria-expanded={autoFillOpen}
+            onClick={() => setAutoFillOpen((v) => !v)}
           >
-            <Sparkles size={13} color="var(--emerald)" />{' '}
-            {familySize > 1
-              ? `احسب نواقص الأسرة (${familySize} أفراد) — ${autoRange === '2days' ? 'يومين' : 'الأسبوع'}`
-              : `احسب نواقص وجبات ${autoRange === '2days' ? 'النهاردة وبكرة' : 'الأسبوع'}`}
+            <Sparkles size={12} color="var(--emerald)" />
+            <span>احسب نواقص الوجبات تلقائياً</span>
           </button>
+          {view === 'shopping' && totalEstimatedPrice > 0 && (
+            <span className="q-quiet num" style={{ fontWeight: 700 }}>
+              تقديري: {totalEstimatedPrice.toLocaleString('en-US')} ج.م
+            </span>
+          )}
         </div>
-      </section>
+
+        {autoFillOpen && (
+          <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <span className="q-quiet" style={{ fontSize: '0.78rem' }}>
+                نطاق الحساب:
+              </span>
+              <div style={{ display: 'flex', gap: 5 }}>
+                <button
+                  type="button"
+                  className={`q-pill ${autoRange === '2days' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+                  onClick={() => setAutoRange('2days')}
+                >
+                  النهاردة وبكرة
+                </button>
+                <button
+                  type="button"
+                  className={`q-pill ${autoRange === 'week' ? 'q-pill-emerald' : 'q-pill-subtle'}`}
+                  onClick={() => setAutoRange('week')}
+                >
+                  الأسبوع كله
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="q-btn q-btn-primary q-btn-sm q-btn-full"
+              onClick={() => {
+                handleAutoFillFromMeals();
+                setAutoFillOpen(false);
+              }}
+            >
+              <Sparkles size={13} />{' '}
+              {familySize > 1
+                ? `إضافة نواقص الأسرة (${familySize} أفراد) — ${autoRange === '2days' ? 'يومين' : 'الأسبوع'}`
+                : `إضافة نواقص وجبات ${autoRange === '2days' ? 'النهاردة وبكرة' : 'الأسبوع'}`}
+            </button>
+          </section>
+        )}
+      </div>
 
       {/* Quick Add Free-Form Custom House Item */}
       {view === 'shopping' && (

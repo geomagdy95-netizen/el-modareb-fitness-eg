@@ -448,6 +448,9 @@ export default function WorkoutsTab({
     setOpenExerciseId(day.exercises[0]?.id || null);
   }, [selectedDay]);
 
+  const [phasePickerOpen, setPhasePickerOpen] = useState(false);
+  const currentPhaseObj = PHASES.find((p) => p.id === viewPhase) || PHASES[0];
+
   const warmupDoneIds = todayLog.warmupDoneIds || [];
   const toggleWarmup = (id) => {
     const next = warmupDoneIds.includes(id)
@@ -501,16 +504,49 @@ export default function WorkoutsTab({
         ))}
       </div>
 
-      {/* Minimal Header Card with Guided Flow Launcher */}
-      <section className="q-card q-card-tight">
-        <div className="q-section-head" style={{ marginBottom: 10 }}>
-          <div>
-            <p className="q-quiet">
-              اليوم {day.dayNumber} · {day.durationByPhase[viewPhase]} · {day.intensity}
+      {/* Focused Session Hero — Phase Switcher tucked cleanly into on-demand eyebrow chip */}
+      <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`q-action-chip ${phasePickerOpen ? 'active' : ''}`}
+            aria-expanded={phasePickerOpen}
+            onClick={() => setPhasePickerOpen((v) => !v)}
+          >
+            <span>م{currentPhaseObj.id} · {currentPhaseObj.shortName}</span>
+            {phasePickerOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+          <span className="q-quiet num">
+            {day.durationByPhase[viewPhase]} · {day.intensity}
+          </span>
+        </div>
+
+        {/* Low-frequency Phase Switcher — Revealed Only When Tapped */}
+        {phasePickerOpen && (
+          <div className="q-segmented">
+            {PHASES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`q-seg-btn ${viewPhase === p.id ? 'active' : ''}`}
+                onClick={() => {
+                  setViewPhase(p.id);
+                  if (p.id !== autoPhase) onChangeWeek(p.startWeek);
+                  setPhasePickerOpen(false);
+                }}
+              >
+                م{p.id} · {p.shortName}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <h1 className="q-page-title">{day.title}</h1>
+            <p className="q-quiet" style={{ lineHeight: 1.55, marginTop: 4 }}>
+              {day.coachIntro}
             </p>
-            <h1 className="q-page-title" style={{ marginTop: 2 }}>
-              {day.title}
-            </h1>
           </div>
 
           <button
@@ -520,10 +556,11 @@ export default function WorkoutsTab({
                 ? 'q-btn-emerald'
                 : 'q-btn-subtle'
             }`}
+            style={{ flexShrink: 0 }}
             onClick={() => {
               const mark = !(todayLog.workoutDone && todayLog.workoutDay === day.dayNumber);
               onUpdateDaily({ workoutDone: mark, workoutDay: day.dayNumber });
-              onShowToast(mark ? `عاش يا بطل! خلّصت يوم ${day.dayNumber}` : 'تم إلغاء علامة الإتمام');
+              onShowToast(mark ? `عاش! خلّصت يوم ${day.dayNumber}` : 'تم إلغاء علامة الإتمام');
             }}
           >
             <Check size={15} />
@@ -531,63 +568,37 @@ export default function WorkoutsTab({
           </button>
         </div>
 
-        <p className="q-quiet" style={{ lineHeight: 1.6, marginBottom: 12 }}>
-          {day.coachIntro}
-        </p>
-
         <button
           type="button"
           className="q-btn q-btn-primary q-btn-full"
-          style={{ marginBottom: 12 }}
           onClick={() => onStartWorkoutFlow(day.dayNumber, viewPhase)}
         >
           <Play size={16} />
           <span>ابدأ الجلسة خطوة بخطوة ({day.durationByPhase[viewPhase]})</span>
         </button>
-
-        {/* Quiet Phase Switcher */}
-        <div className="q-segmented">
-          {PHASES.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={`q-seg-btn ${viewPhase === p.id ? 'active' : ''}`}
-              onClick={() => {
-                setViewPhase(p.id);
-                if (p.id !== autoPhase) onChangeWeek(p.startWeek);
-              }}
-            >
-              م{p.id} · {p.shortName}
-            </button>
-          ))}
-        </div>
       </section>
 
-      {/* Collapsible Warm-Up with Animated Previews & Science */}
+      {/* Collapsible Warm-Up Disclosure Bar */}
       {day.needsWarmup && (
-        <section className="q-card q-card-tight">
+        <section className="q-disclosure-card">
           <button
             type="button"
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              textAlign: 'right',
-            }}
+            className="q-disclosure-head"
+            aria-expanded={warmupOpen}
             onClick={() => setWarmupOpen((o) => !o)}
           >
             <div>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                الإحماء قبل التمرين (٤ دقايق)
+              <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                الإحماء قبل التمرين (٤ دقايق) · <span className="num" style={{ color: 'var(--emerald)' }}>{warmupDoneIds.length}/{WARMUP_DRILLS.length}</span>
               </div>
               <p className="q-quiet">
-                خلصت {warmupDoneIds.length} من {WARMUP_DRILLS.length} · بيفك يمين الضهر ويريّح الكتف الشمال
+                {planId === 'doha_postpartum'
+                  ? 'بيهيّأ الحوض والضهر والمفاصل بأمان قبل التمرين'
+                  : 'بيفك يمين الضهر ويريّح الكتف الشمال قبل التمرين'}
               </p>
             </div>
             <span style={{ color: 'var(--quiet)' }}>
-              {warmupOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              {warmupOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
             </span>
           </button>
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bluetooth, Plus, Trash2, X } from 'lucide-react';
+import { Bluetooth, ChevronDown, ChevronUp, Plus, Trash2, X } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
 import {
   getExerciseLastSession,
@@ -152,6 +152,7 @@ export default function ProgressTab({
   const [subTab, setSubTab] = useState('milestones');
   const [chartMetric, setChartMetric] = useState('weightKg'); // 'weightKg' | 'waistCm' | 'bodyFatPct'
   const [modalOpen, setModalOpen] = useState(false);
+  const [calcOpen, setCalcOpen] = useState(false);
 
   const [date, setDate] = useState(getTodayKey());
   const [weightKg, setWeightKg] = useState(String(weightStats.current));
@@ -393,45 +394,60 @@ export default function ProgressTab({
             </div>
           </section>
 
-          <section className="q-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <h2 className="q-section-title">حاسبة تعديل السعرات</h2>
-              <p className="q-quiet">كل أسبوعين راجع نزول وزنك والوسط عشان تعرف تكمل ولا تعدّل السعرات.</p>
-            </div>
-            <div className="q-grid-2">
+          <section className="q-disclosure-card">
+            <button
+              type="button"
+              className="q-disclosure-head"
+              aria-expanded={calcOpen}
+              onClick={() => setCalcOpen((v) => !v)}
+            >
               <div>
-                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
-                  نزلت كام كيلو آخر أسبوعين؟
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  className="q-input"
-                  value={twoWeekLoss}
-                  onChange={(e) => setTwoWeekLoss(e.target.value)}
-                />
+                <h2 className="q-section-title">حاسبة تعديل السعرات</h2>
+                <p className="q-quiet">مراجعة كل أسبوعين — تكمل على {targetCalories} سعر ولا تعدّل؟</p>
               </div>
-              <div>
-                <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
-                  مقاس وسطك قلّ أو الهدوم وسعت؟
-                </label>
-                <select
-                  className="q-input"
-                  value={waistChanged}
-                  onChange={(e) => setWaistChanged(e.target.value)}
-                >
-                  <option value="yes">أيوه، في فرق</option>
-                  <option value="no">لأ، ثابت تماماً</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="q-guide-box">
-              <span className={`q-pill ${calorieAdvice.pill}`} style={{ alignSelf: 'flex-start' }}>
-                {calorieAdvice.title}
+              <span style={{ color: 'var(--quiet)' }}>
+                {calcOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
               </span>
-              <p style={{ margin: 0, fontSize: '0.86rem' }}>{calorieAdvice.body}</p>
-            </div>
+            </button>
+
+            {calcOpen && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="q-grid-2">
+                  <div>
+                    <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
+                      نزلت كام كيلو آخر أسبوعين؟
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      className="q-input"
+                      value={twoWeekLoss}
+                      onChange={(e) => setTwoWeekLoss(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="q-quiet" style={{ display: 'block', marginBottom: 4 }}>
+                      مقاس وسطك قلّ أو الهدوم وسعت؟
+                    </label>
+                    <select
+                      className="q-input"
+                      value={waistChanged}
+                      onChange={(e) => setWaistChanged(e.target.value)}
+                    >
+                      <option value="yes">أيوه، في فرق</option>
+                      <option value="no">لأ، ثابت تماماً</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="q-guide-box">
+                  <span className={`q-pill ${calorieAdvice.pill}`} style={{ alignSelf: 'flex-start' }}>
+                    {calorieAdvice.title}
+                  </span>
+                  <p style={{ margin: 0, fontSize: '0.86rem' }}>{calorieAdvice.body}</p>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       )}

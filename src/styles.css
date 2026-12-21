@@ -1,70 +1,70 @@
 :root,
 [data-theme='light'] {
-  --bg: #faf9f6;
+  --bg: #f6f5f0;
   --surface: #ffffff;
-  --subtle: #f2f0eb;
-  --subtle-hover: #eae7df;
-  --hairline: rgba(17, 20, 18, 0.08);
-  --hairline-strong: rgba(17, 20, 18, 0.16);
+  --subtle: #efede7;
+  --subtle-hover: #e6e3da;
+  --hairline: rgba(17, 20, 18, 0.065);
+  --hairline-strong: rgba(17, 20, 18, 0.14);
 
   --ink: #111412;
-  --muted: #646a66;
-  --quiet: #8c928e;
+  --muted: #5f6662;
+  --quiet: #8a918d;
 
-  --action: #111412;
-  --action-hover: #262b28;
+  --action: #141816;
+  --action-hover: #282e2a;
   --action-ink: #ffffff;
 
-  --emerald: #0d8a6a;
-  --emerald-soft: rgba(13, 138, 106, 0.1);
-  --emerald-border: rgba(13, 138, 106, 0.24);
+  --emerald: #0b8464;
+  --emerald-soft: rgba(11, 132, 100, 0.09);
+  --emerald-border: rgba(11, 132, 100, 0.2);
 
   --amber: #b45309;
-  --amber-soft: rgba(180, 83, 9, 0.11);
+  --amber-soft: rgba(180, 83, 9, 0.1);
 
   --red: #dc2626;
-  --red-soft: rgba(220, 38, 38, 0.1);
+  --red-soft: rgba(220, 38, 38, 0.09);
 
-  --header-glass: rgba(250, 249, 246, 0.86);
-  --nav-glass: rgba(255, 255, 255, 0.9);
-  --sheet-backdrop: rgba(17, 20, 18, 0.42);
-  --shadow-soft: 0 1px 2px rgba(17, 20, 18, 0.04);
-  --shadow-float: 0 14px 36px rgba(17, 20, 18, 0.14);
+  --header-glass: rgba(246, 245, 240, 0.86);
+  --nav-glass: rgba(255, 255, 255, 0.92);
+  --sheet-backdrop: rgba(17, 20, 18, 0.44);
+  --shadow-soft: 0 1px 2px rgba(17, 20, 18, 0.03), 0 4px 16px rgba(17, 20, 18, 0.025);
+  --shadow-float: 0 14px 36px rgba(17, 20, 18, 0.15);
 
   --font-main: 'Rubik', system-ui, -apple-system, sans-serif;
 }
 
 [data-theme='dark'] {
-  --bg: #0e100f;
-  --surface: #161917;
-  --subtle: #1f2321;
-  --subtle-hover: #282d2a;
-  --hairline: rgba(255, 255, 255, 0.08);
-  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --bg: #0b0d0c;
+  --surface: #141715;
+  --subtle: #1d211f;
+  --subtle-hover: #262c29;
+  --hairline: rgba(255, 255, 255, 0.065);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
 
-  --ink: #f4f5f4;
-  --muted: #98a09b;
-  --quiet: #6d7570;
+  --ink: #f3f5f4;
+  --muted: #969e99;
+  --quiet: #69716c;
 
-  --action: #f4f5f4;
-  --action-hover: #e1e4e2;
-  --action-ink: #0e100f;
+  --action: #f3f5f4;
+  --action-hover: #dfe3e1;
+  --action-ink: #0b0d0c;
 
-  --emerald: #22b892;
-  --emerald-soft: rgba(34, 184, 146, 0.14);
-  --emerald-border: rgba(34, 184, 146, 0.28);
+  --emerald: #24be97;
+  --emerald-soft: rgba(36, 190, 151, 0.13);
+  --emerald-border: rgba(36, 190, 151, 0.25);
 
   --amber: #f59e0b;
-  --amber-soft: rgba(245, 158, 11, 0.15);
+  --amber-soft: rgba(245, 158, 11, 0.14);
 
   --red: #f87171;
-  --red-soft: rgba(248, 113, 113, 0.15);
+  --red-soft: rgba(248, 113, 113, 0.14);
 
-  --header-glass: rgba(14, 16, 15, 0.86);
-  --nav-glass: rgba(22, 25, 23, 0.92);
-  --sheet-backdrop: rgba(0, 0, 0, 0.65);
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.48);
+  --header-glass: rgba(11, 13, 12, 0.86);
+  --nav-glass: rgba(20, 23, 21, 0.92);
+  --sheet-backdrop: rgba(0, 0, 0, 0.68);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.18);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.52);
 }
 
 *,
@@ -1858,6 +1858,131 @@ a {
 .q-comp-chip strong {
   color: var(--ink);
 }
+
+/* ======================================================
+   Calm Focus v3 — Minimal Progressive Disclosure Patterns
+   ====================================================== */
+
+/* Whisper-quiet inline secondary links under a primary CTA (replaces bulky 3-button grids) */
+.q-quiet-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 2px;
+}
+
+.q-quiet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 5px 8px;
+  border-radius: 10px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.q-quiet-link:hover {
+  color: var(--ink);
+  background: var(--subtle);
+}
+
+/* Subtle interactive trigger pill for low-frequency sheets/drawers (Phase, Nutrition Settings, etc.) */
+.q-action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.q-action-chip:hover {
+  background: var(--subtle-hover);
+}
+
+.q-action-chip.active {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+/* Minimal borderless-feel hairline disclosure bar (collapsed low-frequency utilities) */
+.q-disclosure-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  padding: 13px 16px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.q-disclosure-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: right;
+  padding: 0;
+}
+
+/* Contextual overflow row actions revealed on tap of ⋯ */
+.q-row-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1px dashed var(--hairline);
+  animation: fadeIn 0.14s ease;
+}
+
+/* Editorial quiet welcome ribbon (1 compact row instead of heavy card) */
+.q-welcome-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--emerald-border);
+  box-shadow: var(--shadow-soft);
+  flex-wrap: wrap;
+}
+
+/* Subtle dot status indicator */
+.q-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.q-dot-emerald { background: var(--emerald); }
+.q-dot-amber { background: var(--amber); }
+.q-dot-red { background: var(--red); }
+.q-dot-muted { background: var(--quiet); }
+
+/* Editorial selected meal card (calm neutral surface, crisp subtle accent) */
+.q-meal-selected-card {
+  background: var(--bg);
+  border-color: var(--hairline-strong);
+  padding: 12px;
+}
+
 
 
 
