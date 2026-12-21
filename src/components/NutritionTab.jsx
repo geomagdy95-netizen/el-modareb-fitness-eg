@@ -22,16 +22,13 @@ import { usePlan } from '../data/plansRegistry';
 import {
   buildSuggestedDaySelection,
   computeDayNutrition,
-  EGYPTIAN_RECIPES,
   findRecipeById,
   getRecipesForSlot,
   MEAL_SLOTS_META,
-  resolveRecipeForPlan,
 } from '../data/egyptianRecipes';
 import { evaluateRecipeStock, formatQty, getRecipeStockUsage } from '../data/pantryCatalog';
 import { getDailyLog, getTodayKey } from '../utils/storage';
 import RecipeModal from './RecipeModal';
-import ShoppingPantryPanel from './ShoppingPantryPanel';
 
 const EGYPT_DAYS_SHORT = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
@@ -80,33 +77,24 @@ export default function NutritionTab({
   household,
   familySize = 1,
   onChangeFamilySize,
-  sharedMealsByDate,
   onRefreshHousehold,
   onUpdateDayLog,
-  onUpdatePantry,
-  onUpdateShoppingList,
-  onUpdateShoppingExtras,
-  onPurchaseItems,
   onAddMissingToShopping,
   onToggleMealDeduct,
   onToggleRamadan,
   onToggleBreastfeeding,
   onShowToast,
 }) {
-  const { EGYPTIAN_MEALS, KITCHEN_SWAPS, QUICK_EGYPTIAN_FOODS, USER_PROFILE } = usePlan();
+  const { EGYPTIAN_MEALS, QUICK_EGYPTIAN_FOODS, USER_PROFILE } = usePlan();
   const planId = USER_PROFILE.planId || 'male_main';
 
   const weekDays = useMemo(() => buildWeekStrip(), []);
-  const weekDateKeys = useMemo(() => weekDays.map((d) => d.key), [weekDays]);
   const [selectedDateKey, setSelectedDateKey] = useState(() => getTodayKey());
-  const [subTab, setSubTab] = useState('planner'); // 'planner' | 'library' | 'shopping'
   const [expandedSlotId, setExpandedSlotId] = useState(null);
-  const [libraryFilter, setLibraryFilter] = useState('all');
   const [activeRecipe, setActiveRecipe] = useState(null);
   const [activeRecipeSlotId, setActiveRecipeSlotId] = useState(null);
   const [suggestSeed, setSuggestSeed] = useState(0);
   const [showQuickFoods, setShowQuickFoods] = useState(false);
-  const [showKitchenSwaps, setShowKitchenSwaps] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
 
   useEffect(() => {
@@ -124,9 +112,6 @@ export default function NutritionTab({
   const legacySlots = state.ramadanMode ? EGYPTIAN_MEALS.ramadan : EGYPTIAN_MEALS.normal;
   const quickFoods = dayLog.quickFoods || [];
   const pantry = state.pantry || {};
-  const shoppingCount =
-    Object.values(state.shoppingList || {}).filter((v) => Number(v) > 0).length +
-    (Array.isArray(state.customShopping) ? state.customShopping.length : 0);
 
   const targetCalories =
     USER_PROFILE.dailyCalories +
@@ -135,16 +120,6 @@ export default function NutritionTab({
       : 0);
 
   const totals = computeDayNutrition(dayLog, planId, state.ramadanMode, legacySlots);
-
-  const allRecipesResolved = useMemo(
-    () => EGYPTIAN_RECIPES.map((r) => resolveRecipeForPlan(r, planId)),
-    [planId]
-  );
-
-  const filteredLibrary = useMemo(() => {
-    if (libraryFilter === 'all') return allRecipesResolved;
-    return allRecipesResolved.filter((r) => r.slot === libraryFilter);
-  }, [allRecipesResolved, libraryFilter]);
 
   const selectMealForSlot = (slotId, recipeId) => {
     const nextMeals = { ...(dayLog.mealsSelected || {}) };
@@ -200,66 +175,36 @@ export default function NutritionTab({
     familySize === 1 ? 'فرد واحد' : familySize === 2 ? 'فردين' : `${familySize} أفراد`;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Clean Top Row: 3-Tab Switcher + Compact Nutrition Options Sheet Trigger */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div className="q-segmented">
-          <button
-            type="button"
-            className={`q-seg-btn ${subTab === 'planner' ? 'active' : ''}`}
-            onClick={() => setSubTab('planner')}
-          >
-            خطة اليوم
-          </button>
-          <button
-            type="button"
-            className={`q-seg-btn ${subTab === 'library' ? 'active' : ''}`}
-            onClick={() => setSubTab('library')}
-          >
-            الوصفات ({EGYPTIAN_RECIPES.length})
-          </button>
-          <button
-            type="button"
-            className={`q-seg-btn ${subTab === 'shopping' ? 'active' : ''}`}
-            onClick={() => setSubTab('shopping')}
-          >
-            المشتريات{shoppingCount > 0 ? ` (${shoppingCount})` : ''}
-          </button>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Whisper-Quiet Context Bar (Family Size + Active Modes -> Opens Options Sheet) */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingInline: 2 }}>
+        <button
+          type="button"
+          className={`q-action-chip ${familySize > 1 || state.ramadanMode || state.breastfeedingMode ? 'active' : ''}`}
+          onClick={() => setOptionsOpen(true)}
+          aria-label="خيارات الأسرة والأنظمة"
+        >
+          {household ? <Home size={13} /> : <Users size={13} />}
+          <span className="num">
+            {household ? `${household.name} · ${familyChipLabel}` : `كميات: ${familyChipLabel}`}
+          </span>
+          {state.ramadanMode && <span>· 🌙</span>}
+          {USER_PROFILE.supportsBreastfeedingMode && state.breastfeedingMode && <span>· رضاعة</span>}
+          <SlidersHorizontal size={12} style={{ opacity: 0.75 }} />
+        </button>
 
-        {/* Whisper-Quiet Context Bar (Family Size + Active Modes -> Opens Options Sheet) */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingInline: 2 }}>
-          <button
-            type="button"
-            className={`q-action-chip ${familySize > 1 || state.ramadanMode || state.breastfeedingMode ? 'active' : ''}`}
-            onClick={() => setOptionsOpen(true)}
-            aria-label="خيارات الأسرة والأنظمة"
-          >
-            {household ? <Home size={13} /> : <Users size={13} />}
-            <span className="num">
-              {household ? `${household.name} · ${familyChipLabel}` : `كميات: ${familyChipLabel}`}
-            </span>
-            {state.ramadanMode && <span>· 🌙</span>}
-            {USER_PROFILE.supportsBreastfeedingMode && state.breastfeedingMode && <span>· رضاعة</span>}
-            <SlidersHorizontal size={12} style={{ opacity: 0.75 }} />
-          </button>
-
-          {subTab === 'planner' && (
-            <button
-              type="button"
-              className="q-quiet-link"
-              onClick={handleAutoSuggestDay}
-              style={{ color: 'var(--emerald)' }}
-            >
-              <Sparkles size={13} /> اقترحلي وجبات {selectedDayMeta.shortLabel}
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          className="q-quiet-link"
+          onClick={handleAutoSuggestDay}
+          style={{ color: 'var(--emerald)' }}
+        >
+          <Sparkles size={13} /> اقترحلي وجبات {selectedDayMeta.shortLabel}
+        </button>
       </div>
 
-      {/* === TAB 1: FLEXIBLE DAY-BY-DAY MEAL PLANNER === */}
-      {subTab === 'planner' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* === FLEXIBLE DAY-BY-DAY MEAL PLANNER === */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* 7-Day Date Strip — Scoped Strictly to Meal Planner */}
           <div className="q-day-strip" role="tablist" aria-label="اختر اليوم لتخطيط الوجبات">
             {weekDays.map((d) => {
@@ -688,164 +633,6 @@ export default function NutritionTab({
             )}
           </section>
         </div>
-      )}
-
-      {/* === TAB 2: FULL BROWSABLE EGYPTIAN RECIPE LIBRARY === */}
-      {subTab === 'library' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {[
-              { id: 'all', label: `الكل (${EGYPTIAN_RECIPES.length})` },
-              {
-                id: 'breakfast',
-                label: `فطار (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'breakfast').length})`,
-              },
-              {
-                id: 'lunch',
-                label: `غداء (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'lunch').length})`,
-              },
-              {
-                id: 'snack',
-                label: `سناكس (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'snack').length})`,
-              },
-              {
-                id: 'dinner',
-                label: `عشاء (${EGYPTIAN_RECIPES.filter((r) => r.slot === 'dinner').length})`,
-              },
-            ].map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                className={`q-pill ${libraryFilter === cat.id ? 'q-pill-emerald' : 'q-pill-subtle'}`}
-                style={{ padding: '7px 12px', fontSize: '0.8rem' }}
-                onClick={() => setLibraryFilter(cat.id)}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="q-recipe-grid">
-            {filteredLibrary.map((rec) => {
-              const targetSlot = resolveDefaultSlotForRecipe(rec);
-              const isPicked = dayLog.mealsSelected?.[targetSlot] === rec.id;
-              const stock = evaluateRecipeStock(
-                rec.id,
-                planId,
-                pantry,
-                familySize,
-                household?.members || null
-              );
-              return (
-                <article key={rec.id} className="q-recipe-card">
-                  <div
-                    className="q-recipe-card-img-wrap"
-                    onClick={() => {
-                      setActiveRecipe(rec);
-                      setActiveRecipeSlotId(targetSlot);
-                    }}
-                  >
-                    <img src={rec.finalImage} alt={rec.title} className="q-recipe-card-img" loading="lazy" />
-                    <span className="q-recipe-card-time num">
-                      <Clock size={11} /> {rec.prepMin + rec.cookMin} د
-                    </span>
-                  </div>
-                  <div className="q-recipe-card-body">
-                    <div
-                      style={{ fontWeight: 700, fontSize: '0.88rem', lineHeight: 1.35, cursor: 'pointer' }}
-                      onClick={() => {
-                        setActiveRecipe(rec);
-                        setActiveRecipeSlotId(targetSlot);
-                      }}
-                    >
-                      {rec.title}
-                    </div>
-                    <p className="q-quiet" style={{ fontSize: '0.75rem', lineHeight: 1.45 }}>
-                      {familySize > 1 ? `للأسرة (${familySize} أفراد): ` : 'بتسحب: '}
-                      {formatStockPreviewLine(stock.rows)}
-                    </p>
-                    <div className="num" style={{ fontSize: '0.78rem', fontWeight: 700, marginTop: 2 }}>
-                      <span style={{ color: 'var(--emerald)' }}>{rec.protein} جم بروتين</span> · {rec.kcal} سعر
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                      <button
-                        type="button"
-                        className="q-btn q-btn-primary q-btn-sm"
-                        style={{ flex: 1 }}
-                        onClick={() => {
-                          setActiveRecipe(rec);
-                          setActiveRecipeSlotId(targetSlot);
-                        }}
-                      >
-                        الوصفة والكميات
-                      </button>
-                      <button
-                        type="button"
-                        className={`q-btn q-btn-sm ${isPicked ? 'q-btn-emerald' : 'q-btn-subtle'}`}
-                        onClick={() => selectMealForSlot(targetSlot, rec.id)}
-                      >
-                        {isPicked ? <Check size={13} /> : <Plus size={13} />}
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          {/* Collapsible Smart Egyptian Kitchen Swaps inside Recipe Library */}
-          <section className="q-card q-card-tight" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <button
-              type="button"
-              className="q-section-head"
-              style={{ marginBottom: 0, width: '100%', textAlign: 'right' }}
-              onClick={() => setShowKitchenSwaps((v) => !v)}
-            >
-              <div>
-                <h2 className="q-section-title">تبديلات ذكية في أكل البيت</h2>
-                <span className="q-quiet">بدائل مصرية توفرلك مئات السعرات بدون حرمان</span>
-              </div>
-              {showKitchenSwaps ? (
-                <ChevronUp size={17} color="var(--muted)" />
-              ) : (
-                <ChevronDown size={17} color="var(--muted)" />
-              )}
-            </button>
-            {showKitchenSwaps && (
-              <div className="q-list">
-                {KITCHEN_SWAPS.map((s, idx) => (
-                  <div key={idx} className="q-list-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                    <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-                      بدلاً من: {s.insteadOf}
-                    </div>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--emerald)' }}>
-                      اختار: {s.choose}
-                    </div>
-                    <div className="q-quiet">{s.saving}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* === TAB 3: SHOPPING LIST & KITCHEN PANTRY STOCK === */}
-      {subTab === 'shopping' && (
-        <ShoppingPantryPanel
-          state={state}
-          planId={planId}
-          household={household}
-          familySize={familySize}
-          sharedMealsByDate={sharedMealsByDate}
-          weekDateKeys={weekDateKeys}
-          onUpdatePantry={onUpdatePantry}
-          onUpdateShoppingList={onUpdateShoppingList}
-          onUpdateShoppingExtras={onUpdateShoppingExtras}
-          onPurchaseItems={onPurchaseItems}
-          onShowToast={onShowToast}
-        />
-      )}
 
       {/* Nutrition Options Bottom Sheet (Family Size, Household Sync, Ramadan, Breastfeeding) */}
       {optionsOpen && (

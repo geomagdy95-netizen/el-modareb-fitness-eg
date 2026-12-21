@@ -360,23 +360,27 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
     refreshHousehold(true);
   }, [refreshHousehold]);
 
-  // Refresh shared family data automatically when opening Nutrition or Today tab
+  const isViewingFamilyFood =
+    activeTab === 'nutrition' ||
+    (activeTab === 'account' && (accountSubView === 'shopping' || accountSubView === 'recipes'));
+
+  // Refresh shared family data automatically when opening Nutrition, Today, Shopping, or Recipes
   useEffect(() => {
-    if (currentUser.householdId && (activeTab === 'nutrition' || activeTab === 'today')) {
+    if (currentUser.householdId && (isViewingFamilyFood || activeTab === 'today')) {
       refreshHousehold(true);
     }
-  }, [activeTab, currentUser.householdId, refreshHousehold]);
+  }, [activeTab, isViewingFamilyFood, currentUser.householdId, refreshHousehold]);
 
-  // Gentle 30-second live household poll while actively viewing Nutrition tab
+  // Gentle 30-second live household poll while actively viewing Nutrition, Shopping, or Recipes
   useEffect(() => {
-    if (!currentUser.householdId || activeTab !== 'nutrition') return undefined;
+    if (!currentUser.householdId || !isViewingFamilyFood) return undefined;
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         refreshHousehold(true);
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [currentUser.householdId, activeTab, refreshHousehold]);
+  }, [currentUser.householdId, isViewingFamilyFood, refreshHousehold]);
 
   // Persist personal state locally + debounced offline-safe sync to Cloudflare D1
   useEffect(() => {
@@ -1166,13 +1170,8 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                   household={household}
                   familySize={effectiveFamilySize}
                   onChangeFamilySize={handleUpdateFamilySize}
-                  sharedMealsByDate={householdState?.sharedMealsByDate || null}
                   onRefreshHousehold={() => refreshHousehold(false)}
                   onUpdateDayLog={handleUpdateDayLog}
-                  onUpdatePantry={handleUpdatePantry}
-                  onUpdateShoppingList={handleUpdateShoppingList}
-                  onUpdateShoppingExtras={handleUpdateShoppingExtras}
-                  onPurchaseItems={handlePurchaseItems}
                   onAddMissingToShopping={handleAddMissingToShopping}
                   onToggleMealDeduct={handleToggleMealDeduct}
                   onToggleRamadan={() => {
@@ -1194,6 +1193,8 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                   state={effectiveState}
                   currentUser={currentUser}
                   household={household}
+                  familySize={effectiveFamilySize}
+                  sharedMealsByDate={householdState?.sharedMealsByDate || null}
                   syncStatus={syncStatus}
                   previewPlanId={previewPlanId}
                   onChangePreviewPlan={setPreviewPlanId}
@@ -1201,6 +1202,13 @@ function AuthenticatedApp({ currentUser, onRefreshUser, onLogout }) {
                     await onRefreshUser();
                     await refreshHousehold(true);
                   }}
+                  onUpdateDayLog={handleUpdateDayLog}
+                  onUpdatePantry={handleUpdatePantry}
+                  onUpdateShoppingList={handleUpdateShoppingList}
+                  onUpdateShoppingExtras={handleUpdateShoppingExtras}
+                  onPurchaseItems={handlePurchaseItems}
+                  onAddMissingToShopping={handleAddMissingToShopping}
+                  onToggleMealDeduct={handleToggleMealDeduct}
                   onMergeDeviceRecords={(records) => {
                     if (guardPreviewWrite()) return;
                     setState((prev) => mergeHealthRecordsIntoState(prev, records));

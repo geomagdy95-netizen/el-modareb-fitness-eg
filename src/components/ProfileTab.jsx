@@ -1,15 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   ChevronLeft,
   Clock,
   Download,
+  Dumbbell,
   Home,
   KeyRound,
   LineChart,
   LogOut,
   Moon,
   ShieldAlert,
+  ShoppingCart,
   SlidersHorizontal,
   Sun,
   Upload,
@@ -17,6 +20,8 @@ import {
   Watch,
 } from 'lucide-react';
 import { usePlan } from '../data/plansRegistry';
+import { getLibraryForPlan } from '../data/exerciseLibrary';
+import { EGYPTIAN_RECIPES } from '../data/egyptianRecipes';
 import {
   calculateStreak,
   exportStateAsJson,
@@ -27,16 +32,36 @@ import {
 import { changePassword } from '../utils/api';
 import ProgressTab from './ProgressTab';
 import ExerciseIllustration from './ExerciseIllustration';
+import ExerciseLibraryPanel from './ExerciseLibraryPanel';
+import RecipeLibraryPanel from './RecipeLibraryPanel';
+import ShoppingPantryPanel from './ShoppingPantryPanel';
 import DeviceSyncPanel from './DeviceSyncPanel';
 import AdminUsersPanel from './AdminUsersPanel';
 
 const SUBVIEW_TITLES = {
+  exercises: 'مكتبة التمارين',
+  recipes: 'مكتبة الوصفات',
+  shopping: 'المشتريات والمطبخ',
   progress: 'التقدّم والقياسات',
   joints: 'المفاصل وفكّ الضهر',
   devices: 'الساعة والميزان',
   settings: 'إعدادات الخطة والمعدات',
   users: 'إدارة الحسابات والعيلة',
 };
+
+function buildWeekDateKeys() {
+  const keys = [];
+  const base = new Date();
+  for (let offset = -1; offset <= 5; offset++) {
+    const dt = new Date(base);
+    dt.setDate(base.getDate() + offset);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    keys.push(`${y}-${m}-${d}`);
+  }
+  return keys;
+}
 
 function HubMenuRow({ icon: Icon, iconTone = 'subtle', title, subtitle, badge, onClick, danger = false }) {
   return (
@@ -70,7 +95,8 @@ function HubMenuRow({ icon: Icon, iconTone = 'subtle', title, subtitle, badge, o
 
 /**
  * Native Mobile "حسابي" (Account & Hub) Screen —
- * Organizes Progress, Joints & Back Care, Watch/Scale Sync, Plan Settings,
+ * Organizes Libraries & Shopping (Exercises, Recipes, Shopping/Pantry),
+ * Progress, Joints & Back Care, Watch/Scale Sync, Plan Settings,
  * Admin/Family Management, Password, and Logout cleanly like top native apps.
  */
 export default function ProfileTab({
@@ -79,10 +105,19 @@ export default function ProfileTab({
   state,
   currentUser,
   household,
+  familySize = 1,
+  sharedMealsByDate = null,
   syncStatus = 'synced',
   previewPlanId,
   onChangePreviewPlan,
   onHouseholdChanged,
+  onUpdateDayLog,
+  onUpdatePantry,
+  onUpdateShoppingList,
+  onUpdateShoppingExtras,
+  onPurchaseItems,
+  onAddMissingToShopping,
+  onToggleMealDeduct,
   onMergeDeviceRecords,
   onReloadCloudState,
   onAddBodyEntry,
@@ -98,6 +133,13 @@ export default function ProfileTab({
   onShowToast,
 }) {
   const { EMERGENCY_BACK_ROUTINE, USER_PROFILE } = usePlan();
+  const planId = USER_PROFILE?.planId || 'male_main';
+  const exerciseLibCount = getLibraryForPlan(planId).length;
+  const weekDateKeys = useMemo(() => buildWeekDateKeys(), []);
+  const shoppingCount =
+    Object.values(state.shoppingList || {}).filter((v) => Number(v) > 0).length +
+    (Array.isArray(state.customShopping) ? state.customShopping.length : 0);
+
   const [jointsTab, setJointsTab] = useState('back'); // 'back' | 'pain'
   const [testPain, setTestPain] = useState(2);
 
@@ -195,6 +237,46 @@ export default function ProfileTab({
           </h2>
           <span style={{ width: 64 }} aria-hidden="true" />
         </div>
+
+        {/* Sub-page: Exercise Library */}
+        {subView === 'exercises' && (
+          <ExerciseLibraryPanel
+            planId={planId}
+            currentWeek={state.currentWeek}
+            onStartTimer={onStartTimer}
+          />
+        )}
+
+        {/* Sub-page: Recipe Library */}
+        {subView === 'recipes' && (
+          <RecipeLibraryPanel
+            state={state}
+            planId={planId}
+            household={household}
+            familySize={familySize}
+            onUpdateDayLog={onUpdateDayLog}
+            onToggleMealDeduct={onToggleMealDeduct}
+            onAddMissingToShopping={onAddMissingToShopping}
+            onShowToast={onShowToast}
+          />
+        )}
+
+        {/* Sub-page: Shopping List & Kitchen Pantry */}
+        {subView === 'shopping' && (
+          <ShoppingPantryPanel
+            state={state}
+            planId={planId}
+            household={household}
+            familySize={familySize}
+            sharedMealsByDate={sharedMealsByDate}
+            weekDateKeys={weekDateKeys}
+            onUpdatePantry={onUpdatePantry}
+            onUpdateShoppingList={onUpdateShoppingList}
+            onUpdateShoppingExtras={onUpdateShoppingExtras}
+            onPurchaseItems={onPurchaseItems}
+            onShowToast={onShowToast}
+          />
+        )}
 
         {/* Sub-page 1: Full Progress & Measurements */}
         {subView === 'progress' && (
@@ -535,7 +617,38 @@ export default function ProfileTab({
         </div>
       </section>
 
-      {/* Group 1: Tracking & Health */}
+      {/* Group 1: Libraries & Shopping */}
+      <div className="q-hub-group">
+        <div className="q-hub-group-label">المكتبات والمشتريات</div>
+        <section className="q-card q-hub-card">
+          <HubMenuRow
+            icon={Dumbbell}
+            iconTone="emerald"
+            title="مكتبة التمارين"
+            subtitle="تمارين مخصصة لحالتك ومرتبة علمياً حسب المرحلة"
+            badge={`${exerciseLibCount} تمرين`}
+            onClick={() => goTo('exercises')}
+          />
+          <HubMenuRow
+            icon={BookOpen}
+            iconTone="subtle"
+            title="مكتبة الوصفات"
+            subtitle="أكلات مصرية صحية بالصور والكميات والتبديلات الذكية"
+            badge={`${EGYPTIAN_RECIPES.length} وصفة`}
+            onClick={() => goTo('recipes')}
+          />
+          <HubMenuRow
+            icon={ShoppingCart}
+            iconTone="subtle"
+            title="المشتريات والمطبخ"
+            subtitle="قائمة الطلبات، رصيد المطبخ، وحساب النواقص تلقائياً"
+            badge={shoppingCount > 0 ? `${shoppingCount} عنصر` : undefined}
+            onClick={() => goTo('shopping')}
+          />
+        </section>
+      </div>
+
+      {/* Group 2: Tracking & Health */}
       <div className="q-hub-group">
         <div className="q-hub-group-label">المتابعة والصحة</div>
         <section className="q-card q-hub-card">
